@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Source+Serif+4:opsz,wght@8..60,600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/style.css?v=3.7.0">
+  <link rel="stylesheet" href="/static/style.css?v=3.8.1">
 </head>
 <body>
   <!-- Navigation Header -->
@@ -359,12 +359,14 @@
           <select id="teacher-dept-select">
             <option value="">All departments</option>
             <option value="CSE">CSE (Departmental)</option>
+            <option value="CHEM">CHEM</option>
             <option value="ECE">ECE</option>
             <option value="EEE">EEE</option>
-            <option value="ME">ME</option>
-            <option value="MATH">MATH</option>
-            <option value="PHY">PHY</option>
             <option value="HUM">HUM</option>
+            <option value="IEM">IEM</option>
+            <option value="MATH">MATH</option>
+            <option value="ME">ME</option>
+            <option value="PHY">PHY</option>
           </select>
           <select id="teacher-status-select">
             <option value="">All statuses</option>
@@ -393,6 +395,9 @@
               <a href="/api/templates/teachers?format=csv" download><span>📥</span> Sample Template (.csv)</a>
             </div>
           </div>
+          <button type="button" id="btn-manage-departments" class="btn btn-outline btn-sm" onclick="openDepartmentsModal()" title="Add or remove academic departments">
+            <span>🏛️</span> Departments
+          </button>
           <button id="btn-add-teacher" class="btn btn-primary">
             <span>+</span> Add Teacher
           </button>
@@ -979,16 +984,33 @@
             <div class="form-hint">Used on printed grids and routine timetable cells.</div>
           </div>
           <div class="form-group">
-            <label for="teacher-dept">Department *</label>
+            <div class="label-row-action">
+              <label for="teacher-dept">Department *</label>
+              <div style="display: flex; gap: 0.25rem; align-items: center;">
+                <button type="button" class="btn-link-inline" id="btn-quick-add-dept-toggle" onclick="toggleQuickAddDept()">+ Add Dept</button>
+                <span style="color: #CBD5E1; font-size: 0.75rem;">|</span>
+                <button type="button" class="btn-link-inline" onclick="openDepartmentsModal()">Manage / Remove</button>
+              </div>
+            </div>
             <select id="teacher-dept" required>
               <option value="CSE">CSE (Departmental)</option>
-              <option value="ECE">ECE</option>
-              <option value="EEE">EEE</option>
-              <option value="ME">ME</option>
-              <option value="MATH">MATH</option>
-              <option value="PHY">PHY</option>
-              <option value="HUM">HUM</option>
+              <option value="CHEM">CHEM — Chemistry</option>
+              <option value="ECE">ECE — Electronics &amp; Communication Engineering</option>
+              <option value="EEE">EEE — Electrical &amp; Electronic Engineering</option>
+              <option value="HUM">HUM — Humanities</option>
+              <option value="IEM">IEM — Industrial Engineering &amp; Management</option>
+              <option value="MATH">MATH — Mathematics</option>
+              <option value="ME">ME — Mechanical Engineering</option>
+              <option value="PHY">PHY — Physics</option>
             </select>
+            <div id="quick-add-dept-box" class="quick-add-dept-box" style="display: none;">
+              <div style="font-size: 0.75rem; font-weight: 700; color: #334155; margin-bottom: 0.4rem;">Quick Add New Department:</div>
+              <div class="quick-add-dept-grid">
+                <input type="text" id="quick-dept-code" placeholder="Code (e.g. BME)" maxlength="15" style="text-transform: uppercase;" onkeydown="if (event.key === 'Enter') { event.preventDefault(); handleQuickAddDepartment(); }" />
+                <input type="text" id="quick-dept-name" placeholder="Full Name (optional)" onkeydown="if (event.key === 'Enter') { event.preventDefault(); handleQuickAddDepartment(); }" />
+                <button type="button" class="btn btn-primary btn-sm" onclick="handleQuickAddDepartment()">Add</button>
+              </div>
+            </div>
           </div>
           <div class="form-group">
             <label for="teacher-form-status">Status *</label>
@@ -1022,6 +1044,60 @@
           <button type="submit" class="btn btn-primary" id="btn-save-teacher">✓ Save Teacher (OK)</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Manage Departments Modal -->
+  <div id="modal-departments" class="modal-overlay">
+    <div class="modal-dialog" style="max-width: 700px;">
+      <div class="modal-header">
+        <div>
+          <h3>🏛️ Manage Academic Departments</h3>
+          <div style="font-size: 0.8rem; color: var(--text-dim); margin-top: 0.15rem;">
+            Add new departments or remove unused department categories
+          </div>
+        </div>
+        <button class="modal-close" onclick="closeDepartmentsModal()">&times;</button>
+      </div>
+      <div class="modal-body" style="padding: 1.15rem 1.35rem;">
+        <form id="form-add-department" onsubmit="handleCreateDepartment(event)" class="dept-add-card">
+          <div style="font-size: 0.82rem; font-weight: 700; color: #1E293B; margin-bottom: 0.55rem;">
+            + Add New Department
+          </div>
+          <div class="dept-add-grid">
+            <div>
+              <label for="dept-new-code" style="font-size: 0.75rem; font-weight: 600; color: #475569; display: block; margin-bottom: 0.2rem;">Short Code *</label>
+              <input type="text" id="dept-new-code" required placeholder="e.g. BME" maxlength="15" style="text-transform: uppercase;" />
+            </div>
+            <div>
+              <label for="dept-new-name" style="font-size: 0.75rem; font-weight: 600; color: #475569; display: block; margin-bottom: 0.2rem;">Department Name</label>
+              <input type="text" id="dept-new-name" placeholder="e.g. Biomedical Engineering" />
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm" id="btn-submit-new-dept" style="height: 38px; white-space: nowrap;">
+              + Add Department
+            </button>
+          </div>
+        </form>
+
+        <div class="table-responsive" style="border: 1px solid var(--card-border); border-radius: 10px;">
+          <table class="data-table" id="departments-table">
+            <thead>
+              <tr>
+                <th>Code</th>
+                <th>Department Name</th>
+                <th>Faculty</th>
+                <th style="text-align: right;">Action</th>
+              </tr>
+            </thead>
+            <tbody id="departments-tbody">
+              <!-- Populated by JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" onclick="closeDepartmentsModal()">Done</button>
+      </div>
     </div>
   </div>
 
@@ -1783,7 +1859,7 @@
                   <tr>
                     <td><code>department</code></td>
                     <td><span class="badge badge-success">Required</span></td>
-                    <td><code>CSE, ECE, EEE, ME, MATH, PHY, HUM, CHEM</code></td>
+                    <td><code>CSE, CHEM, ECE, EEE, HUM, IEM, MATH, ME, PHY</code> (+ any custom)</td>
                     <td>Academic department</td>
                   </tr>
                   <tr>
@@ -2189,6 +2265,6 @@
     <span id="toast-message">Notification</span>
   </div>
 
-  <script src="/static/app.js?v=3.7.0"></script>
+  <script src="/static/app.js?v=3.8.0"></script>
 </body>
 </html>

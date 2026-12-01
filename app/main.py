@@ -12,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from routine.report import write_csv, write_html
@@ -36,6 +37,7 @@ from .db import (
     Batch as BatchModel,
     Course as CourseModel,
     CourseSlotRule as CourseSlotRuleModel,
+    Department as DepartmentModel,
     Room as RoomModel,
     ScheduledAssignment as ScheduledAssignmentModel,
     Teacher as TeacherModel,
@@ -44,6 +46,7 @@ from .db import (
     clear_teacher_unavailability,
     delete_course_slot_rule,
     delete_teacher_unavailability_rule,
+    ensure_department_exists,
     get_course_slot_rules,
     get_db,
     get_db_time_grid_config,
@@ -124,6 +127,19 @@ class TeacherStatusUpdate(BaseModel):
 
 class TeacherConsecutiveFlagUpdate(BaseModel):
     no_consecutive_classes: bool
+
+
+class DepartmentCreate(BaseModel):
+    code: str
+    name: Optional[str] = None
+
+
+class DepartmentOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    code: str
+    name: str
+    is_core: bool = False
+    teacher_count: int = 0
 
 
 class TeacherAvailabilityRuleOut(BaseModel):
@@ -529,6 +545,89 @@ def reset_time_grid(db: Session = Depends(get_db)):
 
 
 # -----------------------------------------------------------------------------
+# Departments API
+# -----------------------------------------------------------------------------
+
+
+def _department_counts(db: Session) -> dict[str, int]:
+    rows = db.query(TeacherModel.department, func.count(TeacherModel.id)).group_by(TeacherModel.department).all()
+    return {str(dept).upper(): int(cnt) for dept, cnt in rows if dept}
+
+
+@app.get("/api/departments", response_model=List[DepartmentOut])
+def list_departments(db: Session = Depends(get_db)):
+    counts = _department_counts(db)
+    depts = db.query(DepartmentModel).all()
+    existing_codes = {d.code for d in depts}
+    # Ensure any department present on teachers exists
+    for code in counts:
+        if code not in existing_codes:
+            ensure_department_exists(db, code)
+            existing_codes.add(code)
+            depts = db.query(DepartmentModel).all()
+    db.commit()
+    depts_sorted = sorted(depts, key=lambda d: (0 if d.code == "CSE" else 1, d.code))
+    return [
+        DepartmentOut(
+            code=d.code,
+            name=d.name,
+            is_core=bool(d.is_core or d.code == "CSE"),
+            teacher_count=counts.get(d.code, 0),
+        )
+        for d in depts_sorted
+    ]
+
+
+@app.post("/api/departments", response_model=DepartmentOut, status_code=status.HTTP_201_CREATED)
+def create_department(payload: DepartmentCreate, db: Session = Depends(get_db)):
+    code = re.sub(r"\s+", "", (payload.code or "").strip().upper())
+    if not re.fullmatch(r"[A-Z0-9_-]{2,15}", code):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Department code must be 2–15 characters (letters, numbers, '-' or '_').",
+        )
+    if db.query(DepartmentModel).filter_by(code=code).first():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Department '{code}' already exists.",
+        )
+    dept_name = (payload.name or "").strip() or code
+    dept = DepartmentModel(code=code, name=dept_name, is_core=(code == "CSE"))
+    db.add(dept)
+    db.commit()
+    db.refresh(dept)
+    counts = _department_counts(db)
+    return DepartmentOut(
+        code=dept.code,
+        name=dept.name,
+        is_core=bool(dept.is_core),
+        teacher_count=counts.get(dept.code, 0),
+    )
+
+
+@app.delete("/api/departments/{dept_code}")
+def delete_department(dept_code: str, db: Session = Depends(get_db)):
+    code = (dept_code or "").strip().upper()
+    dept = db.query(DepartmentModel).filter_by(code=code).first()
+    if not dept:
+        raise HTTPException(status_code=404, detail=f"Department '{code}' not found.")
+    if dept.is_core or code == "CSE":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cannot remove the core departmental category 'CSE'.",
+        )
+    assigned_count = db.query(TeacherModel).filter(TeacherModel.department == code).count()
+    if assigned_count > 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Cannot remove department '{code}' because {assigned_count} teacher(s) are assigned to it. Reassign or remove those teachers first.",
+        )
+    db.delete(dept)
+    db.commit()
+    return {"ok": True, "code": code, "message": f"Department '{code}' removed successfully."}
+
+
+# -----------------------------------------------------------------------------
 # Teachers API
 # -----------------------------------------------------------------------------
 
@@ -577,11 +676,12 @@ def create_teacher(payload: TeacherCreate, db: Session = Depends(get_db)):
             detail=f"Teacher with id '{tid}' already exists.",
         )
 
+    dept_code = ensure_department_exists(db, payload.department)
     teacher = TeacherModel(
         id=tid,
         full_name=payload.full_name.strip(),
         short_code=payload.short_code.strip().upper(),
-        department=payload.department.strip().upper(),
+        department=dept_code,
         status=payload.status,
         max_periods_per_day=payload.max_periods_per_day,
         no_consecutive_classes=bool(payload.no_consecutive_classes),
@@ -611,7 +711,7 @@ def update_teacher(teacher_id: str, payload: TeacherUpdate, db: Session = Depend
     if payload.short_code is not None:
         teacher.short_code = payload.short_code.strip().upper()
     if payload.department is not None:
-        teacher.department = payload.department.strip().upper()
+        teacher.department = ensure_department_exists(db, payload.department)
     if payload.status is not None:
         if payload.status not in ("active", "on_leave"):
             raise HTTPException(status_code=400, detail="Status must be 'active' or 'on_leave'")
@@ -1703,7 +1803,7 @@ def delete_room(room_id: str, db: Session = Depends(get_db)):
 
 
 @app.get("/api/templates/{entity}")
-def get_sample_template(entity: str, format: str = "xlsx"):
+def get_sample_template(entity: str, format: str = "xlsx", db: Session = Depends(get_db)):
     ent = entity.lower().strip()
     fmt = format.lower().strip()
     if ent not in ("teachers", "courses", "rooms", "all"):
@@ -1722,7 +1822,7 @@ def get_sample_template(entity: str, format: str = "xlsx"):
                 headers={"Content-Disposition": f'attachment; filename="{ent}_template.csv"'}
             )
 
-    content = generate_excel_template(ent)
+    content = generate_excel_template(ent, db=db)
     fn = "department_master_template.xlsx" if ent == "all" else f"{ent}_template.xlsx"
     return Response(
         content=content,

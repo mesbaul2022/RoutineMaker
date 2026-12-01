@@ -7,6 +7,7 @@
 const state = {
   activeTab: "home",
   teachers: [],
+  departments: [],
   courses: [],
   batches: [],
   assignments: [],
@@ -107,7 +108,7 @@ function setupEventListeners() {
 }
 
 async function loadAllData() {
-  await Promise.all([loadBatches(), loadTeachers(), loadCourses(), loadRooms(), loadAssignments(), loadTimeGrid()]);
+  await Promise.all([loadBatches(), loadDepartments(), loadTeachers(), loadCourses(), loadRooms(), loadAssignments(), loadTimeGrid()]);
   renderHomeDashboard();
 }
 
@@ -185,6 +186,247 @@ function renderHomeDashboard() {
 }
 
 // -----------------------------------------------------------------------------
+// Departments API & Rendering
+// -----------------------------------------------------------------------------
+
+const KNOWN_DEPT_BADGES = new Set(["cse", "chem", "ece", "eee", "hum", "iem", "math", "me", "phy"]);
+const CUSTOM_DEPT_PALETTE = [
+  { bg: "#E0F2FE", fg: "#0369A1" },
+  { bg: "#F3E8FF", fg: "#6B21A8" },
+  { bg: "#FCE7F3", fg: "#9D174D" },
+  { bg: "#ECFCCB", fg: "#3F6212" },
+  { bg: "#FFE4E6", fg: "#9F1239" },
+  { bg: "#E2E8F0", fg: "#334155" },
+];
+
+function getDeptBadgeHtml(deptCode) {
+  const d = (deptCode || "CSE").trim().toUpperCase();
+  const lower = d.toLowerCase();
+  if (KNOWN_DEPT_BADGES.has(lower)) {
+    return `<span class="badge badge-${escapeHtml(lower)}">${escapeHtml(d)}</span>`;
+  }
+  let hash = 0;
+  for (let i = 0; i < d.length; i++) hash += d.charCodeAt(i);
+  const { bg, fg } = CUSTOM_DEPT_PALETTE[hash % CUSTOM_DEPT_PALETTE.length];
+  return `<span class="badge" style="background: ${bg}; color: ${fg};">${escapeHtml(d)}</span>`;
+}
+
+function applyDeptBadgeToElement(el, deptCode) {
+  if (!el) return;
+  const d = (deptCode || "CSE").trim().toUpperCase();
+  const lower = d.toLowerCase();
+  el.textContent = d;
+  if (KNOWN_DEPT_BADGES.has(lower)) {
+    el.className = `badge badge-${lower}`;
+    el.removeAttribute("style");
+  } else {
+    let hash = 0;
+    for (let i = 0; i < d.length; i++) hash += d.charCodeAt(i);
+    const { bg, fg } = CUSTOM_DEPT_PALETTE[hash % CUSTOM_DEPT_PALETTE.length];
+    el.className = "badge";
+    el.style.background = bg;
+    el.style.color = fg;
+  }
+}
+
+async function loadDepartments() {
+  try {
+    const res = await fetch("/api/departments");
+    if (!res.ok) throw new Error("Failed to load departments");
+    state.departments = await res.json();
+    populateDepartmentDropdowns();
+    renderDepartmentsList();
+  } catch (err) {
+    console.warn("loadDepartments failed:", err);
+  }
+}
+
+function getOrderedDepartmentList() {
+  if (state.departments && state.departments.length > 0) {
+    return state.departments;
+  }
+  const seen = new Set(["CSE", "CHEM", "ECE", "EEE", "HUM", "IEM", "MATH", "ME", "PHY"]);
+  (state.teachers || []).forEach((t) => {
+    if (t.department) seen.add(t.department.toUpperCase());
+  });
+  return Array.from(seen)
+    .sort((a, b) => (a === "CSE" ? -1 : b === "CSE" ? 1 : a.localeCompare(b)))
+    .map((code) => ({ code, name: code, is_core: code === "CSE", teacher_count: 0 }));
+}
+
+function populateDepartmentDropdowns() {
+  const depts = getOrderedDepartmentList();
+
+  // 1. Teachers toolbar filter dropdown
+  const filterSelect = document.getElementById("teacher-dept-select");
+  if (filterSelect) {
+    const prevVal = filterSelect.value;
+    filterSelect.innerHTML =
+      `<option value="">All departments</option>` +
+      depts
+        .map((d) => {
+          const label = d.code === "CSE" ? "CSE (Departmental)" : d.code;
+          return `<option value="${escapeHtml(d.code)}">${escapeHtml(label)}</option>`;
+        })
+        .join("");
+    if (prevVal && depts.some((d) => d.code === prevVal)) {
+      filterSelect.value = prevVal;
+    } else {
+      filterSelect.value = "";
+    }
+  }
+
+  // 2. Add/Edit Teacher modal department dropdown
+  const modalSelect = document.getElementById("teacher-dept");
+  if (modalSelect) {
+    const prevVal = modalSelect.value;
+    modalSelect.innerHTML = depts
+      .map((d) => {
+        const label =
+          d.code === "CSE"
+            ? "CSE (Departmental)"
+            : d.name && d.name !== d.code
+            ? `${d.code} — ${d.name}`
+            : d.code;
+        return `<option value="${escapeHtml(d.code)}">${escapeHtml(label)}</option>`;
+      })
+      .join("");
+    if (prevVal && depts.some((d) => d.code === prevVal)) {
+      modalSelect.value = prevVal;
+    }
+  }
+}
+
+async function openDepartmentsModal() {
+  const modal = document.getElementById("modal-departments");
+  if (!modal) return;
+  await loadDepartments();
+  modal.classList.add("open");
+}
+
+function closeDepartmentsModal() {
+  document.getElementById("modal-departments")?.classList.remove("open");
+}
+
+function renderDepartmentsList() {
+  const tbody = document.getElementById("departments-tbody");
+  if (!tbody) return;
+  const depts = getOrderedDepartmentList();
+  if (depts.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; color:var(--text-muted); padding:1.5rem;">No departments configured.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = depts
+    .map((d) => {
+      const count = d.teacher_count ?? 0;
+      let actionHtml = "";
+      if (d.is_core || d.code === "CSE") {
+        actionHtml = `<span class="badge" style="background:#EEF2FF; color:#3730A3;">Core Host Dept</span>`;
+      } else if (count > 0) {
+        actionHtml = `<button type="button" class="btn btn-outline btn-sm" style="opacity:0.75;" onclick="showToast('Reassign or remove ${count} teacher(s) in ${escapeHtml(d.code)} first before deleting.', true)" title="Cannot delete while teachers belong to this department">In Use (${count})</button>`;
+      } else {
+        actionHtml = `<button type="button" class="btn btn-danger-outline btn-sm" onclick="deleteDepartment('${escapeHtml(d.code)}')">Remove</button>`;
+      }
+
+      return `
+        <tr>
+          <td>${getDeptBadgeHtml(d.code)}</td>
+          <td style="font-weight: 500; color: #0F172A;">${escapeHtml(d.name || d.code)}</td>
+          <td><span class="dept-count-pill">${count} teacher${count === 1 ? "" : "s"}</span></td>
+          <td style="text-align: right;">${actionHtml}</td>
+        </tr>
+      `;
+    })
+    .join("");
+}
+
+async function createDepartmentRequest(rawCode, rawName) {
+  const code = (rawCode || "").trim().toUpperCase().replace(/\s+/g, "");
+  const name = (rawName || "").trim();
+  if (!code) {
+    throw new Error("Please enter a department code (e.g. BME, IEM).");
+  }
+  const res = await fetch("/api/departments", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ code, name: name || code }),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.detail || "Failed to add department");
+  }
+  await loadDepartments();
+  return data;
+}
+
+async function handleCreateDepartment(e) {
+  e.preventDefault();
+  const codeInput = document.getElementById("dept-new-code");
+  const nameInput = document.getElementById("dept-new-name");
+  try {
+    const created = await createDepartmentRequest(codeInput?.value, nameInput?.value);
+    if (codeInput) codeInput.value = "";
+    if (nameInput) nameInput.value = "";
+    showToast(`Department '${created.code}' added successfully`);
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+
+async function deleteDepartment(code) {
+  if (!window.DISABLE_CONFIRM && !confirm(`Remove department '${code}' from the system?`)) {
+    return;
+  }
+  try {
+    const res = await fetch(`/api/departments/${encodeURIComponent(code)}`, { method: "DELETE" });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.detail || `Failed to remove department '${code}'`);
+    }
+    const filterSelect = document.getElementById("teacher-dept-select");
+    if (filterSelect && filterSelect.value === code) {
+      filterSelect.value = "";
+    }
+    await loadDepartments();
+    renderTeachers();
+    showToast(`Department '${code}' removed`);
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+
+function toggleQuickAddDept(forceState = null) {
+  const box = document.getElementById("quick-add-dept-box");
+  if (!box) return;
+  const open = forceState !== null ? forceState : box.style.display === "none";
+  box.style.display = open ? "block" : "none";
+  if (open) {
+    const codeEl = document.getElementById("quick-dept-code");
+    const nameEl = document.getElementById("quick-dept-name");
+    if (codeEl) {
+      codeEl.value = "";
+      codeEl.focus();
+    }
+    if (nameEl) nameEl.value = "";
+  }
+}
+
+async function handleQuickAddDepartment() {
+  const codeEl = document.getElementById("quick-dept-code");
+  const nameEl = document.getElementById("quick-dept-name");
+  try {
+    const created = await createDepartmentRequest(codeEl?.value, nameEl?.value);
+    const modalSelect = document.getElementById("teacher-dept");
+    if (modalSelect) modalSelect.value = created.code;
+    toggleQuickAddDept(false);
+    showToast(`Department '${created.code}' added & selected`);
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+
+// -----------------------------------------------------------------------------
 // Teachers API & Rendering
 // -----------------------------------------------------------------------------
 
@@ -193,6 +435,7 @@ async function loadTeachers() {
     const res = await fetch("/api/teachers");
     if (!res.ok) throw new Error("Failed to load teachers");
     state.teachers = await res.json();
+    await loadDepartments();
     renderTeachers();
   } catch (err) {
     showToast(`Error loading teachers: ${err.message}`, true);
@@ -231,7 +474,7 @@ function renderTeachers() {
 
   tbody.innerHTML = filtered
     .map((t) => {
-      const deptClass = `badge-${t.department.toLowerCase()}`;
+      const deptBadgeHtml = getDeptBadgeHtml(t.department);
       const isActive = t.status === "active";
       const statusBadge = isActive
         ? `<span class="badge badge-active">Active</span>`
@@ -258,7 +501,7 @@ function renderTeachers() {
           <div style="font-size: 0.75rem; color: var(--text-muted); font-family: monospace;">${escapeHtml(t.id)}</div>
         </td>
         <td><strong style="color: var(--navy);">${escapeHtml(t.short_code)}</strong></td>
-        <td><span class="badge ${deptClass}">${escapeHtml(t.department)}</span></td>
+        <td>${deptBadgeHtml}</td>
         <td>${t.max_periods_per_day} periods/day</td>
         <td>
           <button class="status-toggle" onclick="toggleTeacherStatus('${t.id}', '${t.status}')" title="Click to toggle status (Active / On Leave)">
@@ -335,6 +578,8 @@ function openTeacherModal(teacherId = null) {
   const form = document.getElementById("form-teacher");
 
   form.reset();
+  populateDepartmentDropdowns();
+  toggleQuickAddDept(false);
   document.getElementById("teacher-form-id").value = "";
   const consecChk = document.getElementById("teacher-no-consecutive");
   if (consecChk) consecChk.checked = false;
@@ -418,6 +663,7 @@ async function deleteTeacher(teacherId) {
     if (!res.ok) throw new Error("Failed to delete teacher");
 
     state.teachers = state.teachers.filter((t) => t.id !== teacherId);
+    await loadDepartments();
     renderTeachers();
     showToast("Teacher deleted");
   } catch (err) {
@@ -532,8 +778,7 @@ async function openTeacherAvailabilityModal(teacherId) {
   }
   const deptBadge = document.getElementById("modal-avail-dept-badge");
   if (deptBadge && teacher) {
-    deptBadge.textContent = teacher.department;
-    deptBadge.className = `badge badge-${teacher.department.toLowerCase()}`;
+    applyDeptBadgeToElement(deptBadge, teacher.department);
   }
 
   try {
@@ -3110,8 +3355,8 @@ async function handleCourseTeachersChange(courseId) {
 }
 
 function buildTeacherOptionsHtml(selectedTid) {
-  // Group teachers by department
-  const depts = ["CSE", "ECE", "EEE", "ME", "MATH", "PHY", "HUM"];
+  // Group teachers dynamically by registered/active departments (CSE first, then alphabetical)
+  const depts = getOrderedDepartmentList().map((d) => d.code);
   const byDept = {};
   depts.forEach((d) => (byDept[d] = []));
 
@@ -4055,7 +4300,7 @@ async function handleBulkUpload(entity) {
 
     // Refresh live client data
     if (entity === "all") {
-      await Promise.all([loadRooms(), loadTeachers(), loadCourses(), loadAssignments()]);
+      await Promise.all([loadRooms(), loadDepartments(), loadTeachers(), loadCourses(), loadAssignments()]);
       renderAssignments();
     } else if (entity === "teachers") {
       await loadTeachers();

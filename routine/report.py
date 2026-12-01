@@ -458,17 +458,46 @@ CSE_SENIORITY_ORDER = [
 ]
 
 
+DEPT_PRIORITY_ORDER = ["CSE", "CHEM", "ECE", "EEE", "HUM", "IEM", "MATH", "ME", "PHY"]
+_KNOWN_BADGE_DEPTS = {d.lower() for d in DEPT_PRIORITY_ORDER}
+_CUSTOM_DEPT_PALETTE = [
+    ("#E0F2FE", "#0369A1"),
+    ("#F3E8FF", "#6B21A8"),
+    ("#FCE7F3", "#9D174D"),
+    ("#ECFCCB", "#3F6212"),
+    ("#FFE4E6", "#9F1239"),
+    ("#E2E8F0", "#334155"),
+]
+
+
+def _dept_sort_key(dept: str) -> tuple[int, str]:
+    d = (dept or "CSE").strip().upper()
+    if d == "CSE":
+        return (0, d)
+    if d in DEPT_PRIORITY_ORDER:
+        return (1, f"{DEPT_PRIORITY_ORDER.index(d):02d}_{d}")
+    return (2, d)
+
+
+def _dept_badge_html(dept: str) -> str:
+    d = (dept or "CSE").strip().upper()
+    d_lower = d.lower()
+    if d_lower in _KNOWN_BADGE_DEPTS:
+        return f"<span class='badge badge-{html.escape(d_lower)}'>{html.escape(d)}</span>"
+    idx = sum(ord(ch) for ch in d) % len(_CUSTOM_DEPT_PALETTE)
+    bg, fg = _CUSTOM_DEPT_PALETTE[idx]
+    return f"<span class='badge' style='background: {bg}; color: {fg};'>{html.escape(d)}</span>"
+
+
 def _get_sorted_teachers(problem: Problem, busy_teacher_ids: set[str]) -> list[Teacher]:
     """Sort teachers with CSE faculty first in seniority order, followed by other departments."""
-    dept_order = {"CSE": 0, "ECE": 1, "EEE": 2, "ME": 3, "MATH": 4, "PHY": 5, "HUM": 6}
     cse_rank = {tid: idx for idx, tid in enumerate(CSE_SENIORITY_ORDER)}
 
     def sort_key(t: Teacher):
-        d_val = dept_order.get(t.department, 99)
         if t.department == "CSE":
             c_val = cse_rank.get(t.id, 500)
             return (0, c_val, t.name)
-        return (1, d_val, t.name)
+        return (1, _dept_sort_key(t.department), t.name)
 
     teachers = [problem.teachers[tid] for tid in busy_teacher_ids if tid in problem.teachers]
     teachers.sort(key=sort_key)
@@ -531,7 +560,6 @@ def _render_master_teachers_table(problem: Problem, solution: Solution, teachers
     adj_pairs_set = set(grid.adjacent_period_pairs(include_lunch=include_lunch))
     body = []
     for sl, t in enumerate(teachers, start=1):
-        dept_cls = f"badge-{t.department.lower()}"
         no_consec_badge = (
             " <span class='m-noconsec-badge' title='Flag ON: Strictly NO consecutive classes (same or different course)'>🚫 No Consec.</span>"
             if getattr(t, "no_consecutive_classes", False)
@@ -542,7 +570,7 @@ def _render_master_teachers_table(problem: Problem, solution: Solution, teachers
             f"<td class='m-td-sl'>{sl}</td>",
             f"<td class='m-td-teacher'>"
             f"<div class='m-tname'>{html.escape(t.name)}</div>"
-            f"<div class='m-tmeta'><span class='m-tcode'>{html.escape(t.short)}</span> <span class='badge {dept_cls}'>{html.escape(t.department)}</span>{no_consec_badge}</div>"
+            f"<div class='m-tmeta'><span class='m-tcode'>{html.escape(t.short)}</span> {_dept_badge_html(t.department)}{no_consec_badge}</div>"
             f"</td>",
         ]
 
@@ -1093,12 +1121,14 @@ section[hidden] {{ display: none; }}
   font-weight: 700;
 }}
 .badge-cse {{ background: #E0E7FF; color: #3730A3; }}
+.badge-chem {{ background: #DCFCE7; color: #166534; }}
 .badge-ece {{ background: #EDE9FE; color: #5B21B6; }}
 .badge-eee {{ background: #FEF3C7; color: #92400E; }}
-.badge-me {{ background: #FFEDD5; color: #9A3412; }}
-.badge-math {{ background: #CFFAFE; color: #155E75; }}
-.badge-phy {{ background: #CCFBF1; color: #115E59; }}
 .badge-hum {{ background: #FCE7F3; color: #9D174D; }}
+.badge-iem {{ background: #FEF9C3; color: #854D0E; }}
+.badge-math {{ background: #CFFAFE; color: #155E75; }}
+.badge-me {{ background: #FFEDD5; color: #9A3412; }}
+.badge-phy {{ background: #CCFBF1; color: #115E59; }}
 
 /* ------------------------------------------------------------- Master Routine Layout */
 .master-header {{
@@ -2718,10 +2748,9 @@ def _render_term_reference_section(problem: Problem, solution: Solution, batch_i
                             teacher_courses_map[gval].add(c.code)
 
     teachers = [problem.teachers[tid] for tid in teacher_courses_map.keys() if tid in problem.teachers]
-    dept_order = ["CSE", "ECE", "EEE", "ME", "MATH", "PHY", "CHEM", "HUM"]
     teachers.sort(
         key=lambda t: (
-            dept_order.index(t.department) if t.department in dept_order else 99,
+            _dept_sort_key(t.department),
             t.short.upper(),
             t.name,
         )
@@ -2963,7 +2992,6 @@ def write_html(
             else ""
         )
         cells = _teacher_grid(problem, solution, t.id)
-        dept_cls = f"badge-{t.department.lower()}"
 
         card = f"""
         <div class='teacher-card' id='tc-{html.escape(t.id)}' data-tid='{html.escape(t.id)}' data-dept='{html.escape(t.department)}' data-name='{html.escape(t.name.lower())}' data-short='{html.escape(t.short.lower())}'>
@@ -2971,7 +2999,7 @@ def write_html(
             <div class='teacher-card-title'>
               <h3>{html.escape(t.name)}</h3>
               <span class='badge' style='background: #E2E8F0; color: #1E293B; font-weight: 700;'>{html.escape(t.short)}</span>
-              <span class='badge {dept_cls}'>{html.escape(t.department)}</span>
+              {_dept_badge_html(t.department)}
               {("<span class='badge' style='background:#FEF2F2; color:#B91C1C; border:1px solid #FECACA; font-weight:700;' title='No Consecutive Classes Rule ON (both same and diff courses prohibited)'>🚫 No Consecutive Classes</span>" if getattr(t, "no_consecutive_classes", False) else "<span class='badge' style='background:#ECFDF5; color:#047857; border:1px solid #A7F3D0;' title='Flexible: Consecutive classes allowed; prefers same-course back-to-back'>⚡ Flexible (Prefer Same Course)</span>")}
             </div>
             <div class='teacher-card-load'>
@@ -2982,6 +3010,12 @@ def write_html(
         </div>
         """
         tcards.append(card)
+
+    present_depts = sorted({t.department for t in sorted_busy_teachers if t.department}, key=_dept_sort_key)
+    dept_pills_html = "".join(
+        f'<button type="button" class="dept-pill" data-dept="{html.escape(d)}" onclick="filterTeacherDept(\'{html.escape(d)}\')">{html.escape(d)}</button>'
+        for d in present_depts
+    )
 
     teachers_section = f"""
     <section id='teachers' hidden>
@@ -3003,13 +3037,7 @@ def write_html(
           <div class="dept-pill-group">
             <span style="font-size: 0.8rem; font-weight: 700; color: #64748B; margin-right: 0.25rem;">Dept:</span>
             <button type="button" class="dept-pill active" data-dept="" onclick="filterTeacherDept('')">All</button>
-            <button type="button" class="dept-pill" data-dept="CSE" onclick="filterTeacherDept('CSE')">CSE</button>
-            <button type="button" class="dept-pill" data-dept="ECE" onclick="filterTeacherDept('ECE')">ECE</button>
-            <button type="button" class="dept-pill" data-dept="EEE" onclick="filterTeacherDept('EEE')">EEE</button>
-            <button type="button" class="dept-pill" data-dept="ME" onclick="filterTeacherDept('ME')">ME</button>
-            <button type="button" class="dept-pill" data-dept="MATH" onclick="filterTeacherDept('MATH')">MATH</button>
-            <button type="button" class="dept-pill" data-dept="PHY" onclick="filterTeacherDept('PHY')">PHY</button>
-            <button type="button" class="dept-pill" data-dept="HUM" onclick="filterTeacherDept('HUM')">HUM</button>
+            {dept_pills_html}
           </div>
         </div>
 

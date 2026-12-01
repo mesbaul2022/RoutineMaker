@@ -137,6 +137,37 @@ class AppSetting(Base):
     value = Column(String, nullable=False)
 
 
+class Department(Base):
+    __tablename__ = "departments"
+
+    code = Column(String, primary_key=True)  # uppercase short code, e.g. "CSE", "CHEM", "IEM"
+    name = Column(String, nullable=False)
+    is_core = Column(Boolean, nullable=False, default=False)
+
+
+DEFAULT_DEPARTMENTS: list[tuple[str, str, bool]] = [
+    ("CSE", "Computer Science & Engineering", True),
+    ("CHEM", "Chemistry", False),
+    ("ECE", "Electronics & Communication Engineering", False),
+    ("EEE", "Electrical & Electronic Engineering", False),
+    ("HUM", "Humanities", False),
+    ("IEM", "Industrial Engineering & Management", False),
+    ("MATH", "Mathematics", False),
+    ("ME", "Mechanical Engineering", False),
+    ("PHY", "Physics", False),
+]
+
+
+def ensure_department_exists(db: Session, raw_code: str, name: str | None = None) -> str:
+    """Normalize department code and register it in departments if missing."""
+    code = (raw_code or "CSE").strip().upper() or "CSE"
+    if not db.query(Department).filter_by(code=code).first():
+        default_names = {c: n for c, n, _ in DEFAULT_DEPARTMENTS}
+        db.add(Department(code=code, name=(name or default_names.get(code) or code).strip(), is_core=(code == "CSE")))
+        db.flush()
+    return code
+
+
 def _migrate_schema():
     """Ensure newly added columns exist in SQLite and backfill from assignments."""
     import sqlite3
@@ -487,6 +518,50 @@ def _migrate_schema():
         )
         cur.execute("UPDATE courses SET room_kind = 'no_room' WHERE id IN ('CSE3200', 'CSE4000', 'CSE4000_41')")
         cur.execute("UPDATE scheduled_assignments SET room_id = 'NO_ROOM' WHERE course_code LIKE '%3200%' OR course_code LIKE '%4000%'")
+
+        # 7. Departments table & initial seed (one-time via app_settings so deletions persist across restarts)
+        cur.execute(
+            "CREATE TABLE IF NOT EXISTS departments (code TEXT PRIMARY KEY, name TEXT NOT NULL, is_core INTEGER NOT NULL DEFAULT 0)"
+        )
+        default_name_map = {code: name for code, name, _ in DEFAULT_DEPARTMENTS}
+
+        cur.execute("SELECT value FROM app_settings WHERE key = 'departments_seeded_v1'")
+        if not cur.fetchone():
+            for d_code, d_name, d_core in DEFAULT_DEPARTMENTS:
+                cur.execute(
+                    "INSERT OR IGNORE INTO departments (code, name, is_core) VALUES (?, ?, ?)",
+                    (d_code, d_name, 1 if d_core else 0),
+                )
+            cur.execute("INSERT OR REPLACE INTO app_settings (key, value) VALUES ('departments_seeded_v1', '1')")
+
+        # Sync any existing teacher departments into departments table
+        cur.execute("SELECT DISTINCT department FROM teachers WHERE department IS NOT NULL AND TRIM(department) != ''")
+        for (raw_dept,) in cur.fetchall():
+            d_code = raw_dept.strip().upper()
+            cur.execute(
+                "INSERT OR IGNORE INTO departments (code, name, is_core) VALUES (?, ?, ?)",
+                (d_code, default_name_map.get(d_code, d_code), 1 if d_code == "CSE" else 0),
+            )
+
+        # 8. One-time seed for IEM department & its two faculty members
+        cur.execute("SELECT value FROM app_settings WHERE key = 'iem_teachers_seeded_v1'")
+        if not cur.fetchone():
+            cur.execute(
+                "INSERT OR IGNORE INTO departments (code, name, is_core) VALUES (?, ?, 0)",
+                ("IEM", default_name_map["IEM"]),
+            )
+            iem_teachers = [
+                ("jahid_hasan_ashik", "Mr. Jahid Hasan Ashik", "JHA", "IEM", "active", 5),
+                ("kazi_md_tanvir_anzum", "Mr. Kazi Md. Tanvir Anzum", "KMTA", "IEM", "active", 5),
+            ]
+            for tid, tname, tcode, tdept, tstatus, tmax in iem_teachers:
+                cur.execute("SELECT id FROM teachers WHERE id = ? OR UPPER(short_code) = ?", (tid, tcode))
+                if not cur.fetchone():
+                    cur.execute(
+                        "INSERT INTO teachers (id, full_name, short_code, department, status, max_periods_per_day, no_consecutive_classes) VALUES (?, ?, ?, ?, ?, ?, 0)",
+                        (tid, tname, tcode, tdept, tstatus, tmax),
+                    )
+            cur.execute("INSERT OR REPLACE INTO app_settings (key, value) VALUES ('iem_teachers_seeded_v1', '1')")
 
         con.commit()
 

@@ -15,9 +15,11 @@ from sqlalchemy.orm import Session
 from app.db import (
     Teacher as TeacherModel,
     Course as CourseModel,
+    Department as DepartmentModel,
     Room as RoomModel,
     Batch as BatchModel,
     Assignment as AssignmentModel,
+    ensure_department_exists,
 )
 
 # Standard styling for generated Excel files
@@ -46,7 +48,7 @@ ROOM_KIND_NORMALIZATION = {
     "": "no_room",
 }
 
-VALID_DEPTS = ["CSE", "ECE", "EEE", "ME", "MATH", "PHY", "HUM", "CHEM"]
+VALID_DEPTS = ["CSE", "CHEM", "ECE", "EEE", "HUM", "IEM", "MATH", "ME", "PHY"]
 VALID_BATCHES = ["1-1", "1-2", "2-1", "2-2", "3-1", "3-2", "4-1", "4-2"]
 VALID_ROOM_KINDS = [
     "theory",
@@ -89,7 +91,7 @@ TEACHER_COLUMNS = [
     {
         "key": "department",
         "header": "Department",
-        "desc": "Academic department: CSE, ECE, EEE, ME, MATH, PHY, HUM, CHEM. Default: CSE.",
+        "desc": "Academic department (e.g. CSE, CHEM, ECE, EEE, HUM, IEM, MATH, ME, PHY, or any added department). Default: CSE.",
         "sample": "CSE",
     },
     {
@@ -336,10 +338,17 @@ def _add_instruction_sheet(wb: openpyxl.Workbook, title: str, col_meta: List[Dic
     ws.column_dimensions["D"].width = 55
 
 
-def generate_excel_template(entity: str) -> bytes:
+def generate_excel_template(entity: str, db: Optional[Session] = None) -> bytes:
     """Generate a stylized Excel workbook (.xlsx) with template and documentation sheets."""
     wb = openpyxl.Workbook()
     ws = wb.active
+
+    dept_list = list(VALID_DEPTS)
+    if db is not None:
+        db_codes = [d.code for d in db.query(DepartmentModel).all()]
+        if db_codes:
+            dept_list = sorted(db_codes, key=lambda c: (0 if c == "CSE" else 1, c))
+    dept_allowed_str = ", ".join(dept_list)
 
     if entity == "teachers":
         ws.title = "Teachers"
@@ -349,14 +358,14 @@ def generate_excel_template(entity: str) -> bytes:
             ["Dr. Md. Abdul Awal", "AAW", "CSE", "Active", 8, "No"],
             ["Ms. Dola Das", "DD", "CSE", "Active", 5, "No"],
             ["Dr. Md. Dulal Hossain", "DH", "MATH", "Active", 5, "No"],
-            ["Mr. Md. Sohag Hossain", "SH", "PHY", "Active", 5, "No"],
+            ["Mr. Jahid Hasan Ashik", "JHA", "IEM", "Active", 5, "No"],
         ]
         _style_excel_sheet(ws, headers, sample_rows, TEACHER_COLUMNS)
         _add_instruction_sheet(
             wb,
             "Teachers",
             [
-                {**c, "allowed": "CSE, ECE, EEE, ME, MATH, PHY, HUM, CHEM" if c["key"] == "department" else ("Active, On Leave" if c["key"] == "status" else ("1 to 9" if c["key"] == "max_periods_per_day" else ("Yes/ON or No/OFF" if c["key"] == "no_consecutive_classes" else "Unique code")))}
+                {**c, "allowed": dept_allowed_str if c["key"] == "department" else ("Active, On Leave" if c["key"] == "status" else ("1 to 9" if c["key"] == "max_periods_per_day" else ("Yes/ON or No/OFF" if c["key"] == "no_consecutive_classes" else "Unique code")))}
                 for c in TEACHER_COLUMNS
             ],
             [
@@ -760,7 +769,7 @@ def import_teachers_data(file_bytes: bytes, filename: str, db: Session) -> Dict[
             errors.append(f"Row {row_idx}: Missing required Short Code for '{full_name}'.")
             continue
 
-        dept = (r.get("department") or r.get("dept") or "CSE").upper().strip()
+        dept = ensure_department_exists(db, (r.get("department") or r.get("dept") or "CSE"))
         status_val = (r.get("status") or "active").lower().strip()
         status = "on_leave" if "leave" in status_val else "active"
 

@@ -278,12 +278,14 @@ select:focus {
 }
 
 .badge-cse { background: #E0E7FF; color: #3730A3; }
+.badge-chem { background: #DCFCE7; color: #166534; }
 .badge-ece { background: #EDE9FE; color: #5B21B6; }
 .badge-eee { background: #FEF3C7; color: #92400E; }
-.badge-me { background: #FFEDD5; color: #9A3412; }
-.badge-math { background: #CFFAFE; color: #155E75; }
-.badge-phy { background: #CCFBF1; color: #115E59; }
 .badge-hum { background: #FCE7F3; color: #9D174D; }
+.badge-iem { background: #FEF9C3; color: #854D0E; }
+.badge-math { background: #CFFAFE; color: #155E75; }
+.badge-me { background: #FFEDD5; color: #9A3412; }
+.badge-phy { background: #CCFBF1; color: #115E59; }
 
 .badge-active {
   background: var(--success-bg);
@@ -3270,6 +3272,89 @@ div.working-days-pills label.day-pill.selected,
   accent-color: #DC2626;
   cursor: pointer;
 }
+
+/* Department Management UI */
+.label-row-action {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.35rem;
+}
+
+.label-row-action label {
+  margin-bottom: 0;
+}
+
+.btn-link-inline {
+  background: none;
+  border: none;
+  color: var(--primary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0.1rem 0.35rem;
+  border-radius: 4px;
+  transition: background 0.15s ease;
+}
+
+.btn-link-inline:hover {
+  background: #EFF6FF;
+  text-decoration: underline;
+}
+
+.quick-add-dept-box {
+  margin-top: 0.5rem;
+  padding: 0.7rem 0.85rem;
+  background: #F8FAFC;
+  border: 1px solid #CBD5E1;
+  border-radius: 8px;
+}
+
+.quick-add-dept-grid {
+  display: grid;
+  grid-template-columns: 110px 1fr auto;
+  gap: 0.45rem;
+  align-items: center;
+}
+
+.dept-add-card {
+  background: #F8FAFC;
+  border: 1px solid var(--card-border);
+  border-radius: 10px;
+  padding: 0.9rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.dept-add-grid {
+  display: grid;
+  grid-template-columns: 120px 1fr auto;
+  gap: 0.75rem;
+  align-items: end;
+}
+
+.dept-add-grid input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.dept-count-pill {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  background: #F1F5F9;
+  color: #334155;
+  border: 1px solid #E2E8F0;
+}
+
+#departments-table .badge,
+#departments-table .btn {
+  white-space: nowrap;
+}
+
 
 
 

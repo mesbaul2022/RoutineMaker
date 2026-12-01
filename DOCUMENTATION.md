@@ -163,7 +163,7 @@ Defined in [`TEACHER_COLUMNS`](app/bulk_io.py#L76-L107) and imported via [`impor
 |:---|:---:|:---|:---|
 | `Full Name *` | **Yes** | Non-empty text | Full faculty name, e.g., `Dr. M. M. A. Hashem` |
 | `Short Code *` | **Yes** | 2–4 uppercase letters (unique) | Official display code used on routines, e.g., `MMA`, `DD`, `IH` |
-| `Department` | No | `CSE`, `ECE`, `EEE`, `ME`, `MATH`, `PHY`, `HUM`, `CHEM` | Defaults to `CSE` |
+| `Department` | No | `CSE`, `CHEM`, `ECE`, `EEE`, `HUM`, `IEM`, `MATH`, `ME`, `PHY` (or custom) | Defaults to `CSE`; unknown codes auto-register in `departments` |
 | `Status` | No | `Active` or `On Leave` | Setting `On Leave` blocks all 45 weekly slots; defaults to `Active` |
 | `Max Periods / Day` | No | Integer `1`–`9` | Daily load guideline (soft S4 & hard ceiling `cap * n_days`); defaults to `5` |
 | `No Consecutive Classes` | No | `Yes`/`ON` or `No`/`OFF` | `Yes`/`ON` forbids consecutive same/different-course classes (`H10` strict, `S10` disabled); `No`/`OFF` allows both and prioritizes same-course back-to-back (`S10`). Default: `No` |
@@ -221,6 +221,7 @@ Managed in **`🏫 Rooms & Labs`** and backed by [`/api/rooms`](app/main.py#L160
 ---
 
 ### 3.5 Faculty Management & Manual Slot Flexibility (`Teachers` — Constraint 1, Flagged `H10`/`S10` & `H12`/`S11`)
+- **Dynamic Academic Departments (`🏛️ Departments` & Inline Quick-Add)**: Managed in SQLite [`Department`](app/db.py#L140-L145) and exposed via [`GET/POST/DELETE /api/departments`](app/main.py#L557-L627). Includes all standard engineering & service departments (`CSE`, `CHEM`, `ECE`, `EEE`, `HUM`, `IEM`, `MATH`, `ME`, `PHY`), supports adding new custom departments directly from the **Teachers** toolbar or inline inside the **Add / Edit Teacher** modal (`+ Add Dept`), and protects core `CSE` and in-use departments (`teacher_count > 0`) from accidental deletion. Filter pills and colored department badges update automatically across the UI and generated HTML routine ([`routine/report.py#L461-L505`](routine/report.py#L461-L505)).
 - **Teacher Profiles & Daily Ceilings**: Managed in [`Teacher`](app/db.py#L18-L30) with `short_code`, `department`, `status` (`active` or `on_leave`), `no_consecutive_classes` (`False` / `True`), and `max_periods_per_day` (soft threshold used in `S4` and hard weekly upper bound `max_periods_per_day * n_days`).
 - **Per-Teacher Consecutive Classes Flag (`ON` vs `OFF`)**:
   - Toggleable directly from the **`Consecutive Classes Flag`** column in the Teachers table (`PATCH /api/teachers/{teacher_id}/consecutive-flag`), via the checkbox in the **Add / Edit Teacher** modal, or in bulk via the **`No Consecutive Classes`** column in Excel/CSV import/export ([`app/bulk_io.py#L107-L112`](app/bulk_io.py#L107-L112)).
@@ -532,12 +533,14 @@ Implemented in [`tools/verify.py`](tools/verify.py#L26-L308) independently of CP
 | `assignments` ([`Assignment`](app/db.py#L81-L91)) | Instructor links | `id`, `course_id`, `section`, `group`, `teacher_id` | [`L81-L91`](app/db.py#L81-L91) |
 | `teacher_unavailable` ([`TeacherUnavailable`](app/db.py#L94-L101)) | Constraint 1 rules | `id`, `teacher_id`, `day`, `periods` | [`L94-L101`](app/db.py#L94-L101) |
 | `course_slot_rules` ([`CourseSlotRule`](app/db.py#L104-L116)) | Constraint 3 rules | `id`, `course_id`, `day`, `periods`, `rule_type`, `section` (`A`/`B`/`A1`/`A2`/`B1`/`B2`), **`room_id`**, `note` | [`L104-L116`](app/db.py#L104-L116) |
-| `scheduled_assignments` ([`ScheduledAssignment`](app/db.py#L119-L129)) | Saved / frozen schedule | `id`, `batch_id`, `course_code`, `section`, `group`, `meeting_index`, `room_id`, `start_slot` | [`L119-L129`](app/db.py#L119-L129) |
-| `app_settings` ([`AppSetting`](app/db.py#L132-L136)) | Persistent config JSON | `key` (e.g. `"time_grid"`), `value` | [`L132-L136`](app/db.py#L132-L136) |
+| `scheduled_assignments` ([`ScheduledAssignment`](app/db.py#L120-L130)) | Saved / frozen schedule | `id`, `batch_id`, `course_code`, `section`, `group`, `meeting_index`, `room_id`, `start_slot` | [`L120-L130`](app/db.py#L120-L130) |
+| `departments` ([`Department`](app/db.py#L140-L145)) | Academic department registry | `code` (PK, e.g. `CSE`, `CHEM`, `IEM`), `name`, `is_core` | [`L140-L145`](app/db.py#L140-L145) |
+| `app_settings` ([`AppSetting`](app/db.py#L133-L137)) | Persistent config JSON | `key` (e.g. `"time_grid"`, `"departments_seeded_v1"`), `value` | [`L133-L137`](app/db.py#L133-L137) |
 
 ### Core FastAPI Endpoints (`app/main.py`)
 
 - **Time Grid**: `GET /api/time-grid`, `POST /api/time-grid`, `POST /api/time-grid/preview`, `POST /api/time-grid/reset`
+- **Departments**: [`GET/POST /api/departments`](app/main.py#L557-L605), [`DELETE /api/departments/{dept_code}`](app/main.py#L608-L627)
 - **Teachers & Availability**: `GET/POST /api/teachers`, `PUT/DELETE /api/teachers/{id}`, `PATCH /api/teachers/{id}/status`, `PATCH /api/teachers/{id}/consecutive-flag`, `GET/PUT/DELETE /api/teachers/{id}/availability`, `POST/DELETE /api/teachers/{id}/availability/rule`
 - **Courses & Slot/Room Rules**: `GET/POST /api/courses`, `PUT/DELETE /api/courses/{id}`, `POST /api/courses/{id}/assign-teachers`, `GET/PUT/DELETE /api/courses/{id}/availability`, `POST/DELETE /api/courses/{id}/availability/rule`
 - **Rooms & Labs**: `GET/POST /api/rooms`, `PUT/DELETE /api/rooms/{id}`
@@ -649,6 +652,15 @@ Below are live screenshots captured from the production web application and gene
 ![Labs and Rooms Master Routine](docs/images/labs_rooms_master_routine_1790890918333.png)
 
 ![Teacher Individual Routine View](docs/images/teachers_filtered_by_sadi_1790891291265.png)
+
+---
+
+### Screenshot 14: Dynamic Department Registry (`CHEM`, `IEM` & Manage Departments)
+*Dynamic department filter dropdown displaying `CHEM` and `IEM` faculty (including Mr. Jahid Hasan Ashik `JHA` and Mr. Kazi Md. Tanvir Anzum `KMTA`), plus the **Manage Academic Departments** modal supporting adding and safely removing departments.*
+
+![IEM Filtered Teachers Table](screenshots/dept_04_teachers_iem_filtered.png)
+
+![Manage Academic Departments Modal](screenshots/dept_03_manage_departments_modal.png)
 
 ---
 

@@ -95,6 +95,7 @@ class RoutineScheduler:
         self._c_sync_paired_labs()
         self._c_teacher_diff_course_consecutive()
         self._c_teacher_max_labs_per_day()
+        self._c_teacher_max_theory_per_day()
         if freeze:
             self._c_freeze(freeze)
         self._objective()
@@ -293,8 +294,22 @@ class RoutineScheduler:
                         per_day.append(sum(terms))
                 if per_day:
                     self.model.Add(sum(per_day) <= 1)
-            for a, b in zip(evs, evs[1:]):
-                self.model.Add(self.slot_var[a.eid] < self.slot_var[b.eid])
+            # Only break symmetry across meetings that are genuinely interchangeable
+            # (same teacher set and same slot/room restrictions). Co-taught theory
+            # courses ([T1], [T2], [T1, T2]) have distinct teacher obligations and
+            # must remain free to swap across pinned slots to avoid artificial collisions.
+            by_sig: dict[tuple, list[Event]] = {}
+            for ev in evs:
+                sig = (
+                    tuple(sorted(ev.teacher_ids)),
+                    frozenset(ev.allowed_slots),
+                    frozenset(ev.blocked_slots),
+                    frozenset(ev.slot_room_rules.items()),
+                )
+                by_sig.setdefault(sig, []).append(ev)
+            for sig_evs in by_sig.values():
+                for a, b in zip(sig_evs, sig_evs[1:]):
+                    self.model.Add(self.slot_var[a.eid] < self.slot_var[b.eid])
 
     def _c_sync_group_labs(self) -> None:
         """H5 (optional). Both groups of a section do their lab simultaneously,
@@ -511,28 +526,24 @@ class RoutineScheduler:
                         if tb or lb:
                             self.model.Add(sum(tb) + max_indep * sum(lb) <= max_indep)
 
-    def _c_teacher_max_labs_per_day(self) -> None:
-        """H12: Assign at most `max_teacher_labs_per_day` (default 2) lab sessions per day per teacher.
-
-        Applies strictly to teachers to limit daily teaching lab workload, NOT student cohorts.
-        """
-        max_labs = self.opt.get("max_teacher_labs_per_day", 2)
-        if max_labs is None or max_labs < 0:
+    def _enforce_teacher_daily_session_cap(self, *, is_lab_target: bool, max_sessions: int | None) -> None:
+        """Enforce a daily per-teacher cap on either non-project lab sessions or theory classes."""
+        if max_sessions is None or max_sessions < 0:
             return
 
-        teacher_lab_evs: dict[str, list[Event]] = defaultdict(list)
+        teacher_evs: dict[str, list[Event]] = defaultdict(list)
         for ev in self.p.events:
-            if not ev.is_lab:
+            if ev.is_lab != is_lab_target:
                 continue
             clean_c = ev.course.code.replace(" ", "").upper()
             if clean_c in ("CSE3200", "CSE4000") or clean_c.startswith("CSE4000"):
                 continue
             for tid in dict.fromkeys(ev.teacher_ids):
                 if tid:
-                    teacher_lab_evs[tid].append(ev)
+                    teacher_evs[tid].append(ev)
 
-        for tid, evs in teacher_lab_evs.items():
-            if len(evs) <= max_labs:
+        for tid, evs in teacher_evs.items():
+            if len(evs) <= max_sessions:
                 continue
             for d in range(self.grid.n_days):
                 lo = d * self.grid.n_periods
@@ -546,8 +557,22 @@ class RoutineScheduler:
                     if ev_day_lits:
                         ev_count += 1
                         day_lits.extend(ev_day_lits)
-                if ev_count > max_labs:
-                    self.model.Add(sum(day_lits) <= max_labs)
+                if ev_count > max_sessions:
+                    self.model.Add(sum(day_lits) <= max_sessions)
+
+    def _c_teacher_max_labs_per_day(self) -> None:
+        """H12: Assign at most `max_teacher_labs_per_day` (default 2) lab sessions per day per teacher."""
+        self._enforce_teacher_daily_session_cap(
+            is_lab_target=True,
+            max_sessions=self.opt.get("max_teacher_labs_per_day", 2),
+        )
+
+    def _c_teacher_max_theory_per_day(self) -> None:
+        """H13: Assign at most `max_teacher_theory_per_day` (default 3) theory classes per day per teacher."""
+        self._enforce_teacher_daily_session_cap(
+            is_lab_target=False,
+            max_sessions=self.opt.get("max_teacher_theory_per_day", 3),
+        )
 
     # -- soft constraints ----------------------------------------------------
 
@@ -996,6 +1021,7 @@ def _quick_phase1_ok(
     *,
     skip_h10: bool = False,
     skip_h12: bool = False,
+    skip_h13: bool = False,
     seconds: float = 3.5,
 ) -> bool:
     """Fast feasibility-only probe used only after a solve failure to locate conflicts."""
@@ -1017,6 +1043,8 @@ def _quick_phase1_ok(
             sched._c_teacher_diff_course_consecutive()
         if not skip_h12:
             sched._c_teacher_max_labs_per_day()
+        if not skip_h13:
+            sched._c_teacher_max_theory_per_day()
         if freeze:
             sched._c_freeze(freeze)
         sol = sched.solve()
@@ -1044,24 +1072,60 @@ def diagnose_infeasibility(
             )
             return findings
 
+    # 1b. Direct fixed-slot teacher overlap check (H2) so pinned slot collisions never get misattributed
+    fixed_t_slot: dict[tuple[str, int], list[Event]] = defaultdict(list)
+    for ev in problem.events:
+        starts = problem.feasible_starts(ev)
+        if len(starts) == 1:
+            s0 = next(iter(starts))
+            for slot_i in range(s0, s0 + ev.length):
+                for tid in dict.fromkeys(ev.teacher_ids):
+                    if tid:
+                        fixed_t_slot[(tid, slot_i)].append(ev)
+
+    seen_t_col: set[tuple[str, int]] = set()
+    for (tid, slot_i), cevs in sorted(fixed_t_slot.items()):
+        if len(cevs) > 1 and (tid, slot_i) not in seen_t_col:
+            seen_t_col.add((tid, slot_i))
+            t = problem.teachers.get(tid)
+            tname = f"{t.name} ({t.short})" if t else tid
+            labels = sorted({e.label for e in cevs})
+            findings.append(
+                f"H2 Teacher Fixed-Slot Collision — {tname} is pinned to simultaneous classes at "
+                f"{problem.grid.describe(slot_i)}: {', '.join(labels)}."
+            )
+    if findings:
+        return findings
+
     # 2. Isolate individual overloaded/restricted teachers directly (super fast, ~0.2s per teacher)
     t_evs: dict[str, list[Event]] = defaultdict(list)
     for ev in problem.events:
-        for tid in ev.teacher_ids:
-            t_evs[tid].append(ev)
+        for tid in dict.fromkeys(ev.teacher_ids):
+            if tid:
+                t_evs[tid].append(ev)
 
     h10_culprits: list[str] = []
     h12_culprits: list[str] = []
+    h13_culprits: list[str] = []
+    slot_culprits: list[str] = []
     combined_culprits: list[str] = []
     max_labs_day = problem.options.get("max_teacher_labs_per_day", 2)
+    max_theory_day = problem.options.get("max_teacher_theory_per_day", 3)
 
     for tid, evs in sorted(t_evs.items(), key=lambda x: -sum(e.length for e in x[1])):
         load = sum(e.length for e in evs)
         n_labs = sum(1 for e in evs if e.is_lab)
+        n_th = sum(1 for e in evs if not e.is_lab)
         t_obj = problem.teachers.get(tid)
         has_unavail = bool(t_obj and t_obj.unavailable)
         is_no_consec = bool(t_obj and t_obj.no_consecutive_classes)
-        if load < 20 and n_labs <= (max_labs_day or 2) and not has_unavail and not is_no_consec:
+        if (
+            load < 20
+            and n_labs <= (max_labs_day or 2)
+            and n_th <= (max_theory_day or 3)
+            and not has_unavail
+            and not is_no_consec
+        ):
             continue
         # Isolate only `tid`'s H10 flag & constraints so co-teachers' flags do not falsely blame `tid`.
         from .models import Teacher as ModelTeacher
@@ -1095,22 +1159,42 @@ def diagnose_infeasibility(
                 "solver": {"max_seconds": 2.0, "workers": 4, "log": False},
             },
         )
-        if not _quick_phase1_ok(sub_p, freeze=None, skip_h10=False, skip_h12=False, seconds=2.0):
+        if not _quick_phase1_ok(sub_p, freeze=None, skip_h10=False, skip_h12=False, skip_h13=False, seconds=2.0):
             t = problem.teachers.get(tid)
-            tlabel = f"{t.name} ({t.short}) [{load} periods, {n_labs} labs]" if t else tid
-            ok_no_h12 = _quick_phase1_ok(sub_p, freeze=None, skip_h10=False, skip_h12=True, seconds=2.0)
-            ok_no_h10 = _quick_phase1_ok(sub_p, freeze=None, skip_h10=True, skip_h12=False, seconds=2.0)
-            if ok_no_h12 and not ok_no_h10:
+            tlabel = f"{t.name} ({t.short}) [{load} periods, {n_labs} labs, {n_th} theory]" if t else tid
+            # First test whether the teacher's schedule fails even WITHOUT H10, H12, and H13
+            ok_relaxed_all = _quick_phase1_ok(
+                sub_p, freeze=None, skip_h10=True, skip_h12=True, skip_h13=True, seconds=2.0
+            )
+            if not ok_relaxed_all:
+                slot_culprits.append(tlabel)
+                continue
+            ok_no_h12 = _quick_phase1_ok(sub_p, freeze=None, skip_h10=False, skip_h12=True, skip_h13=False, seconds=2.0)
+            ok_no_h10 = _quick_phase1_ok(sub_p, freeze=None, skip_h10=True, skip_h12=False, skip_h13=False, seconds=2.0)
+            ok_no_h13 = _quick_phase1_ok(sub_p, freeze=None, skip_h10=False, skip_h12=False, skip_h13=True, seconds=2.0)
+            if ok_no_h12 and not ok_no_h10 and not ok_no_h13:
                 h12_culprits.append(tlabel)
-            elif ok_no_h10 and not ok_no_h12:
+            elif ok_no_h10 and not ok_no_h12 and not ok_no_h13:
                 h10_culprits.append(tlabel)
+            elif ok_no_h13 and not ok_no_h10 and not ok_no_h12:
+                h13_culprits.append(tlabel)
             else:
                 combined_culprits.append(tlabel)
 
+    if slot_culprits:
+        findings.append(
+            f"Hard Constraint H2/H4/Slot Rules conflict for {', '.join(slot_culprits)}: "
+            "assigned courses have overlapping fixed/unavailable slots or cannot be placed on distinct days (independent of H10/H12/H13)."
+        )
     if h12_culprits:
         findings.append(
             f"Hard Constraint H12 (at most {max_labs_day} lab sessions per day per teacher) cannot be satisfied "
             f"with the current lab assignments/availability for: {', '.join(h12_culprits)}."
+        )
+    if h13_culprits:
+        findings.append(
+            f"Hard Constraint H13 (at most {max_theory_day} theory classes per day per teacher) cannot be satisfied "
+            f"with the current theory assignments/availability for: {', '.join(h13_culprits)}."
         )
     if h10_culprits:
         findings.append(
@@ -1120,7 +1204,7 @@ def diagnose_infeasibility(
         )
     if combined_culprits:
         findings.append(
-            f"Combined H10/H12 & slot rules leave no feasible weekly layout for: {', '.join(combined_culprits)}. "
+            f"Combined H10/H12/H13 & slot rules leave no feasible weekly layout for: {', '.join(combined_culprits)}. "
             "Reduce theory/lab overlap or relax slot restrictions for these faculty members."
         )
     if findings:
@@ -1137,6 +1221,13 @@ def diagnose_infeasibility(
     if max_labs_day is not None and _quick_phase1_ok(problem, freeze=freeze, skip_h12=True, seconds=8.0):
         findings.append(
             f"Hard Constraint H12 (at most {max_labs_day} lab sessions per day per teacher) is "
+            "over-constrained in combination with room/slot/teacher interactions across active batches."
+        )
+
+    # 3c. Check H13 (max daily theory classes per teacher) system-wide
+    if max_theory_day is not None and _quick_phase1_ok(problem, freeze=freeze, skip_h13=True, seconds=8.0):
+        findings.append(
+            f"Hard Constraint H13 (at most {max_theory_day} theory classes per day per teacher) is "
             "over-constrained in combination with room/slot/teacher interactions across active batches."
         )
 

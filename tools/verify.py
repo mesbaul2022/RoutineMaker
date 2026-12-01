@@ -274,13 +274,18 @@ def verify(problem: Problem, solution: Solution) -> list[str]:
                             f"but rule requires room {req_r}"
                         )
 
-    # H12: At most `max_teacher_labs_per_day` (default 2) lab sessions per day per teacher (not students)
-    max_labs_per_day = problem.options.get("max_teacher_labs_per_day", 2)
-    if max_labs_per_day is not None and max_labs_per_day >= 0:
-        teacher_day_labs: dict[tuple[str, int], list[str]] = defaultdict(list)
+    # H12 (max daily labs per teacher) and H13 (max daily theory classes per teacher)
+    daily_caps = [
+        (True, "H12", "lab sessions", problem.options.get("max_teacher_labs_per_day", 2)),
+        (False, "H13", "theory classes", problem.options.get("max_teacher_theory_per_day", 3)),
+    ]
+    for is_lab_target, code_lbl, noun, cap_limit in daily_caps:
+        if cap_limit is None or cap_limit < 0:
+            continue
+        counts: dict[tuple[str, int], list[str]] = defaultdict(list)
         for a in solution.assignments:
             ev = a.event
-            if not ev.is_lab:
+            if ev.is_lab != is_lab_target:
                 continue
             clean_code = ev.course.code.replace(" ", "").upper()
             if clean_code in ("CSE3200", "CSE4000") or clean_code.startswith("CSE4000"):
@@ -288,13 +293,13 @@ def verify(problem: Problem, solution: Solution) -> list[str]:
             d = grid.day_of(a.start)
             for tid in dict.fromkeys(ev.teacher_ids):
                 if tid:
-                    teacher_day_labs[(tid, d)].append(ev.label)
-        for (tid, d), labels in sorted(teacher_day_labs.items()):
-            if len(labels) > max_labs_per_day:
+                    counts[(tid, d)].append(ev.label)
+        for (tid, d), labels in sorted(counts.items()):
+            if len(labels) > cap_limit:
                 tname = problem.teachers[tid].name if tid in problem.teachers else tid
                 faults.append(
-                    f"H12 {tname} has {len(labels)} lab sessions on {grid.days[d]} "
-                    f"(max allowed {max_labs_per_day}): {labels}"
+                    f"{code_lbl} {tname} has {len(labels)} {noun} on {grid.days[d]} "
+                    f"(max allowed {cap_limit}): {labels}"
                 )
 
     return faults

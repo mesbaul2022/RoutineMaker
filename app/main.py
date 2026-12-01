@@ -2018,18 +2018,21 @@ def generate_routine(payload: Optional[GenerateRequest] = None, db: Session = De
     extra_lab_days = solution.penalties.get("teacher_extra_lab_day", 0)
 
     teacher_day_lab_counts: dict[tuple[str, int], int] = {}
+    teacher_day_theory_counts: dict[tuple[str, int], int] = {}
     for a in solution.assignments:
         ev = a.event
-        if not ev.is_lab:
-            continue
         clean_c = ev.course.code.replace(" ", "").upper()
         if clean_c in ("CSE3200", "CSE4000") or clean_c.startswith("CSE4000"):
             continue
         d = problem.grid.day_of(a.start)
         for tid in dict.fromkeys(ev.teacher_ids):
             if tid:
-                teacher_day_lab_counts[(tid, d)] = teacher_day_lab_counts.get((tid, d), 0) + 1
+                if ev.is_lab:
+                    teacher_day_lab_counts[(tid, d)] = teacher_day_lab_counts.get((tid, d), 0) + 1
+                else:
+                    teacher_day_theory_counts[(tid, d)] = teacher_day_theory_counts.get((tid, d), 0) + 1
     max_teacher_labs_day = max(teacher_day_lab_counts.values(), default=0)
+    max_teacher_theory_day = max(teacher_day_theory_counts.values(), default=0)
     double_lab_teacher_days = sum(1 for c in teacher_day_lab_counts.values() if c >= 2)
 
     result = {
@@ -2042,6 +2045,7 @@ def generate_routine(payload: Optional[GenerateRequest] = None, db: Session = De
         "solve_time_seconds": round(solution.wall_seconds, 1),
         "same_course_consecutive_count": same_consec_count,
         "max_teacher_labs_day": max_teacher_labs_day,
+        "max_teacher_theory_day": max_teacher_theory_day,
         "extra_lab_days": extra_lab_days,
         "double_lab_teacher_days": double_lab_teacher_days,
         "faults": faults,

@@ -3638,7 +3638,10 @@ function renderGenerateResult(data) {
   if (maxLabsEl) {
     if (data.max_teacher_labs_day !== undefined && data.max_teacher_labs_day !== null) {
       const doubleDays = data.double_lab_teacher_days ?? data.extra_lab_days ?? 0;
-      maxLabsEl.textContent = `≤ ${data.max_teacher_labs_day}/day (${doubleDays}×2-lab days)`;
+      const thPart = data.max_teacher_theory_day !== undefined && data.max_teacher_theory_day !== null
+        ? ` · ≤ ${data.max_teacher_theory_day} th`
+        : "";
+      maxLabsEl.textContent = `≤ ${data.max_teacher_labs_day} lab${thPart}/day (${doubleDays}×2-lab days)`;
     } else {
       maxLabsEl.textContent = "—";
     }

@@ -36,6 +36,7 @@ DEFAULT_OPTIONS = {
     "sync_group_labs": True,  # both groups of a section do their lab at the same time
     "max_consecutive_periods": 3,
     "max_teacher_labs_per_day": 2,  # hard cap on daily lab sessions per teacher (not students)
+    "max_teacher_theory_per_day": 3,  # hard cap on daily theory classes per teacher (allows 2 labs + 3 theory/day)
     "home_rooms": DEFAULT_HOME_ROOMS,
     "weights": {
         "cohort_gap": 8,

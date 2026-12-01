@@ -171,16 +171,23 @@ def test_db_loader_validator_capacity_check() -> None:
     ]
     feas_map = {e.eid: set(grid.theory_start_slots()) for e in evs}
 
+    opts_uncapped = {**_base_options(), "max_teacher_theory_per_day": None}
     t_strict = Teacher("t1", "Strict", "ST", max_periods_per_day=8, no_consecutive_classes=True)
-    p_strict = Problem(grid, {"t1": t_strict}, rooms, {"1-2": batch}, [c1, c2], evs, _base_options())
+    p_strict = Problem(grid, {"t1": t_strict}, rooms, {"1-2": batch}, [c1, c2], evs, opts_uncapped)
     cap_strict, ok_strict = _max_teacher_capacity_under_h4_h10("t1", evs, p_strict, feas_map)
     assert ok_strict and cap_strict == 25, f"Expected 25 max non-consecutive theory slots (5/day * 5 days), got {cap_strict}"
 
     t_flex = Teacher("t1", "Flex", "FL", max_periods_per_day=8, no_consecutive_classes=False)
-    p_flex = Problem(grid, {"t1": t_flex}, rooms, {"1-2": batch}, [c1, c2], evs, _base_options())
+    # With default H13 (max 3 theory classes/day), 0-lab pure theory is capped at 15/week (3/day x 5 days)
+    p_flex_capped = Problem(grid, {"t1": t_flex}, rooms, {"1-2": batch}, [c1, c2], evs, _base_options())
+    cap_capped, ok_capped = _max_teacher_capacity_under_h4_h10("t1", evs, p_flex_capped, feas_map)
+    assert ok_capped and cap_capped == 15, f"Expected 15 max pure-theory slots under H13 (3/day * 5 days), got {cap_capped}"
+
+    # When H13 is disabled, full week holds up to 45 flexible slots
+    p_flex = Problem(grid, {"t1": t_flex}, rooms, {"1-2": batch}, [c1, c2], evs, opts_uncapped)
     cap_flex, ok_flex = _max_teacher_capacity_under_h4_h10("t1", evs, p_flex, feas_map)
-    assert ok_flex and cap_flex == 45, f"Expected 45 flexible slots (up to ceiling 40), got {cap_flex}"
-    print("[PASS] Pre-solve exact DP capacity respects Flag ON (25 max non-consecutive) vs Flag OFF (45 flexible)!")
+    assert ok_flex and cap_flex == 45, f"Expected 45 flexible slots without daily theory cap, got {cap_flex}"
+    print("[PASS] Pre-solve exact DP capacity respects Flag ON (25 max non-consecutive) vs Flag OFF (15 with H13 / 45 uncapped)!")
 
 
 if __name__ == "__main__":

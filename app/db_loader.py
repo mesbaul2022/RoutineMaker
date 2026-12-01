@@ -77,6 +77,7 @@ DEFAULT_OPTIONS = {
     "sync_group_labs": True,
     "max_consecutive_periods": 3,
     "max_teacher_labs_per_day": 2,
+    "max_teacher_theory_per_day": 3,
     "home_rooms": DEFAULT_HOME_ROOMS,
     "weights": {
         "cohort_gap": 8,
@@ -635,6 +636,19 @@ def _build_events(
                             )
                             eid += 1
 
+    # Track which course-sections are co-taught with distinct teacher roles so we
+    # do not force meeting_index=2 ([T1, T2]) into sorted_allowed[2] artificially.
+    cotaught_sections: set[tuple[str, str, str]] = set()
+    by_course_sec_tids: dict[tuple[str, str, str], set[tuple[str, ...]]] = {}
+    for ev in events:
+        if ev.course.is_theory:
+            by_course_sec_tids.setdefault((ev.course.code, ev.batch_id, ev.section), set()).add(
+                tuple(sorted(ev.teacher_ids))
+            )
+    for k, tsets in by_course_sec_tids.items():
+        if len(tsets) > 1:
+            cotaught_sections.add(k)
+
     def _apply_course_slot_rules(ev: Event) -> None:
         # Determine specific group code (e.g. "A1", "A2", "B1", "B2") for lab events
         grp_code = ""
@@ -684,15 +698,26 @@ def _build_events(
         if effective_allowed:
             sorted_allowed = sorted(list(effective_allowed))
             n_meetings = ev.course.periods_per_week or 3
+            is_cotaught = (ev.course.code, ev.batch_id, ev.section) in cotaught_sections
             if ev.course.is_theory and 0 < len(sorted_allowed) <= n_meetings:
-                if ev.meeting_index < len(sorted_allowed):
-                    chosen_slot = sorted_allowed[ev.meeting_index]
-                    ev.allowed_slots = {chosen_slot}
-                    if chosen_slot in slot_rooms:
-                        ev.slot_room_rules = {chosen_slot: slot_rooms[chosen_slot]}
+                if is_cotaught:
+                    # Co-taught sections have non-interchangeable teacher meetings ([T1], [T2], [T1, T2]);
+                    # allow the solver to assign teacher roles cleanly across the union of pinned slots.
+                    if ev.meeting_index < len(sorted_allowed):
+                        ev.allowed_slots = set(effective_allowed)
+                        ev.slot_room_rules = slot_rooms
+                    else:
+                        ev.blocked_slots.update(sorted_allowed)
+                        ev.allowed_slots = set()
                 else:
-                    ev.blocked_slots.update(sorted_allowed)
-                    ev.allowed_slots = set()
+                    if ev.meeting_index < len(sorted_allowed):
+                        chosen_slot = sorted_allowed[ev.meeting_index]
+                        ev.allowed_slots = {chosen_slot}
+                        if chosen_slot in slot_rooms:
+                            ev.slot_room_rules = {chosen_slot: slot_rooms[chosen_slot]}
+                    else:
+                        ev.blocked_slots.update(sorted_allowed)
+                        ev.allowed_slots = set()
             else:
                 ev.allowed_slots = set(effective_allowed)
                 ev.slot_room_rules = slot_rooms
@@ -797,6 +822,7 @@ def _max_teacher_capacity_under_h4_h10(
         th_by_course[ev.course.code.replace(" ", "").upper()].append(ev)
 
     max_labs_day = problem.options.get("max_teacher_labs_per_day", 2)
+    max_theory_day = problem.options.get("max_teacher_theory_per_day", 3)
 
     day_caps: list[list[int]] = []
     for d in range(grid.n_days):
@@ -870,6 +896,8 @@ def _max_teacher_capacity_under_h4_h10(
                         return False
                     matched = sum(1 for pu in range(nf) if _dfs_m(pu, set()))
                     best_th = matched
+                    if max_theory_day is not None and max_theory_day >= 0:
+                        best_th = min(best_th, max_theory_day)
             else:
                 # Flag ON: strict no consecutive separate classes (both same and different course).
                 # Every chosen pair (u, v) must satisfy u not adjacent to v, and chosen slots
@@ -879,6 +907,8 @@ def _max_teacher_capacity_under_h4_h10(
                 for tmask in range(1, 1 << nf):
                     cnt = bin(tmask).count("1")
                     if cnt <= best_th or cnt > len(cohort_list):
+                        continue
+                    if max_theory_day is not None and max_theory_day >= 0 and cnt > max_theory_day:
                         continue
                     chosen = [free_periods[i] for i in range(nf) if (tmask >> i) & 1]
                     chosen_set = set(chosen)
@@ -1041,28 +1071,63 @@ def validate_db_problem(problem: Problem, db: Session | None = None) -> tuple[li
                 f"days, but teacher/course slot rules leave insufficient distinct days."
             )
 
-    # 5. Fixed single-slot + single-room direct collision check (H3)
+    # 5. Fixed single-slot direct collision checks (Rooms H3, Teachers H2, Cohorts H1)
     fixed_room_slot: dict[tuple[str, int], list[Event]] = defaultdict(list)
+    fixed_teacher_slot: dict[tuple[str, int], list[Event]] = defaultdict(list)
+    fixed_cohort_slot: dict[tuple[tuple, int], list[Event]] = defaultdict(list)
     for ev in problem.events:
         rooms = problem.feasible_rooms(ev)
         starts = feasible_starts_map[ev.eid]
-        if len(rooms) == 1 and rooms[0].id not in ("NO_ROOM", "", None) and len(starts) == 1:
+        if len(starts) == 1:
             s0 = next(iter(starts))
-            rid = rooms[0].id
+            if len(rooms) == 1 and rooms[0].id not in ("NO_ROOM", "", None):
+                rid = rooms[0].id
+                for t in range(s0, s0 + ev.length):
+                    fixed_room_slot[(rid, t)].append(ev)
             for t in range(s0, s0 + ev.length):
-                fixed_room_slot[(rid, t)].append(ev)
+                for tid in dict.fromkeys(ev.teacher_ids):
+                    if tid:
+                        fixed_teacher_slot[(tid, t)].append(ev)
+                for ck in problem.cohorts_of(ev):
+                    fixed_cohort_slot[(ck, t)].append(ev)
 
     reported_fixed_room: set[tuple[str, str]] = set()
     for (rid, t), cevs in fixed_room_slot.items():
         if len(cevs) > 1:
             labels = sorted({e.label for e in cevs})
-            # Ignore if same paired lab sharing a slot intentionally? (Only if different rooms; here same rid!)
             sig = (rid, ", ".join(labels))
             if sig not in reported_fixed_room:
                 reported_fixed_room.add(sig)
                 rname = problem.rooms[rid].name if rid in problem.rooms else rid
                 errors.append(
                     f"Fixed Slot Room Collision in {rname} at {grid.describe(t)}: {', '.join(labels)}."
+                )
+
+    reported_fixed_teacher: set[tuple[str, int]] = set()
+    for (tid, t), cevs in fixed_teacher_slot.items():
+        if len(cevs) > 1:
+            key = (tid, t)
+            if key not in reported_fixed_teacher:
+                reported_fixed_teacher.add(key)
+                t_obj = problem.teachers.get(tid)
+                tlabel = f"{t_obj.name} ({t_obj.short})" if t_obj else tid
+                labels = sorted({e.label for e in cevs})
+                errors.append(
+                    f"H2 Teacher Fixed-Slot Conflict — {tlabel} is pinned to multiple classes at "
+                    f"{grid.describe(t)}: {', '.join(labels)}."
+                )
+
+    reported_fixed_cohort: set[tuple[tuple, int]] = set()
+    for (ck, t), cevs in fixed_cohort_slot.items():
+        if len(cevs) > 1:
+            # Skip intentionally paired 0.75-cr labs where G1 and G2 alternate bi-weekly on different courses
+            if len(cevs) == 2 and cevs[0].paired_event_id == cevs[1].eid:
+                continue
+            if (ck, t) not in reported_fixed_cohort:
+                reported_fixed_cohort.add((ck, t))
+                labels = sorted({e.label for e in cevs})
+                errors.append(
+                    f"H1 Student Cohort Fixed-Slot Conflict for {ck} at {grid.describe(t)}: {', '.join(labels)}."
                 )
 
     # 6. Room supply
@@ -1116,6 +1181,7 @@ def validate_db_problem(problem: Problem, db: Session | None = None) -> tuple[li
     max_lab_starts = len(grid.lab_start_slots())
     max_th_starts = len(grid.theory_start_slots())
     max_labs_day = problem.options.get("max_teacher_labs_per_day", 2)
+    max_theory_day = problem.options.get("max_teacher_theory_per_day", 3)
     block_start_slots = {
         d * grid.n_periods + blk[0] for d in range(grid.n_days) for blk in grid.blocks
     }
@@ -1133,7 +1199,9 @@ def validate_db_problem(problem: Problem, db: Session | None = None) -> tuple[li
             )
 
         lab_evs = [ev for ev in evs if ev.is_lab]
+        th_evs = [ev for ev in evs if not ev.is_lab]
         n_labs = len(lab_evs)
+        n_th = len(th_evs)
 
         # H12: Daily lab session ceiling per teacher (at most max_teacher_labs_per_day labs/day)
         if (
@@ -1163,6 +1231,37 @@ def validate_db_problem(problem: Problem, db: Session | None = None) -> tuple[li
                     f"H12 Teacher Daily Lab Limit — {t.name} ({t.short}) cannot be scheduled within the limit of "
                     f"at most {max_labs_day} lab session(s)/day given current availability/course slot rules "
                     f"(Assigned {n_labs} labs: {', '.join(assigned_codes)})."
+                )
+                continue
+
+        # H13: Daily theory class ceiling per teacher (at most max_teacher_theory_per_day theory/day)
+        if (
+            max_theory_day is not None
+            and max_theory_day >= 0
+            and n_th > max_theory_day
+            and not any(not feasible_starts_map[ev.eid] for ev in th_evs)
+        ):
+            assigned_codes = sorted({f"{ev.course.code} ({ev.batch_id})" for ev in evs})
+            if n_th > max_theory_day * grid.n_days:
+                errors.append(
+                    f"H13 Teacher Daily Theory Limit — {t.name} ({t.short}) is assigned {n_th} weekly theory "
+                    f"classes, exceeding the maximum of {max_theory_day * grid.n_days} ({max_theory_day} theory/day × "
+                    f"{grid.n_days} days) (Assigned: {', '.join(assigned_codes)})."
+                )
+                continue
+            th_day_adj = [
+                [
+                    d * max_theory_day + copy_i
+                    for d in sorted({grid.day_of(s) for s in feasible_starts_map[ev.eid]})
+                    for copy_i in range(max_theory_day)
+                ]
+                for ev in th_evs
+            ]
+            if not _has_bipartite_matching(th_day_adj):
+                errors.append(
+                    f"H13 Teacher Daily Theory Limit — {t.name} ({t.short}) cannot be scheduled within the limit of "
+                    f"at most {max_theory_day} theory class(es)/day given current availability/course slot rules "
+                    f"(Assigned {n_th} theory classes: {', '.join(assigned_codes)})."
                 )
                 continue
 
@@ -1198,7 +1297,7 @@ def validate_db_problem(problem: Problem, db: Session | None = None) -> tuple[li
             excess = load - exact_cap
             if t.no_consecutive_classes:
                 errors.append(
-                    f"Teacher Overload (No-Consecutive Flag ON + H4 + H12 + Availability) — {t.name} ({t.short}) is assigned "
+                    f"Teacher Overload (No-Consecutive Flag ON + H4 + H12/H13 + Availability) — {t.name} ({t.short}) is assigned "
                     f"{load} periods/week ({th_periods} theory + {lab_periods} lab across {n_labs} lab block(s)), "
                     f"which exceeds the maximum feasible non-consecutive capacity of {exact_cap} periods/week. "
                     f"Because 'No Consecutive Classes' is ON for this teacher, adjacent classes (both same and different courses) "
@@ -1207,9 +1306,10 @@ def validate_db_problem(problem: Problem, db: Session | None = None) -> tuple[li
                 )
             else:
                 errors.append(
-                    f"Teacher Overload (H4 + H12 + Availability) — {t.name} ({t.short}) is assigned "
+                    f"Teacher Overload (H4 + H12/H13 + Availability) — {t.name} ({t.short}) is assigned "
                     f"{load} periods/week ({th_periods} theory + {lab_periods} lab across {n_labs} lab block(s)), "
-                    f"which exceeds the maximum feasible capacity of {exact_cap} periods/week under current slot rules. "
+                    f"which exceeds the maximum feasible capacity of {exact_cap} periods/week under current slot rules "
+                    f"(max {max_labs_day} labs/day, max {max_theory_day} theory/day). "
                     f"Assigned: {', '.join(assigned_codes)}. "
                     f"Reassign/remove at least {excess} period(s) or relax slot restrictions."
                 )

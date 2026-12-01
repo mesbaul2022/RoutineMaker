@@ -343,45 +343,51 @@ def _migrate_schema():
                     (category, credit, cid),
                 )
 
-        # 5. Chemistry teachers migration & assignment
-        chem_teachers = [
-            ("mohammad_hasan_morshed", "Dr. Mohammad Hasan Morshed", "MHM", "CHEM", "active", 5),
-            ("abm_mamun_jamal", "Dr. A. B. M. Mamun Jamal", "MJ", "CHEM", "active", 5),
-            ("md_abdul_motin", "Dr. Md. Abdul Motin", "AM", "CHEM", "active", 5),
-            ("md_rubel_al_mamun", "Md. Rubel Al-Mamun", "RA", "CHEM", "active", 5),
-        ]
-        for tid, tname, tcode, tdept, tstatus, tmax in chem_teachers:
-            cur.execute("SELECT id FROM teachers WHERE id = ?", (tid,))
-            if not cur.fetchone():
-                cur.execute(
-                    "INSERT INTO teachers (id, full_name, short_code, department, status, max_periods_per_day) VALUES (?, ?, ?, ?, ?, ?)",
-                    (tid, tname, tcode, tdept, tstatus, tmax),
-                )
-            else:
-                cur.execute(
-                    "UPDATE teachers SET full_name = ?, short_code = ?, department = ? WHERE id = ?",
-                    (tname, tcode, tdept, tid),
-                )
+        # 5. One-time Chemistry & Term 1-2 initial teacher seed (never overwrite user edits on restart)
+        cur.execute("SELECT value FROM app_settings WHERE key = 'legacy_chem_12_seed_v1'")
+        if not cur.fetchone():
+            chem_teachers = [
+                ("mohammad_hasan_morshed", "Dr. Mohammad Hasan Morshed", "MHM", "CHEM", "active", 5),
+                ("abm_mamun_jamal", "Dr. A. B. M. Mamun Jamal", "MJ", "CHEM", "active", 5),
+                ("md_abdul_motin", "Dr. Md. Abdul Motin", "AM", "CHEM", "active", 5),
+                ("md_rubel_al_mamun", "Md. Rubel Al-Mamun", "RA", "CHEM", "active", 5),
+            ]
+            for tid, tname, tcode, tdept, tstatus, tmax in chem_teachers:
+                cur.execute("SELECT id FROM teachers WHERE id = ?", (tid,))
+                if not cur.fetchone():
+                    cur.execute(
+                        "INSERT INTO teachers (id, full_name, short_code, department, status, max_periods_per_day) VALUES (?, ?, ?, ?, ?, ?)",
+                        (tid, tname, tcode, tdept, tstatus, tmax),
+                    )
 
-        # Update Chemistry courses: theory with MHM + MJ, laboratory with AM + RA in chem_lab
-        cur.execute(
-            "UPDATE courses SET teacher1_id = 'mohammad_hasan_morshed', teacher2_id = 'abm_mamun_jamal' WHERE id = 'CHEM1207'"
-        )
-        cur.execute(
-            "UPDATE courses SET teacher1_id = 'md_abdul_motin', teacher2_id = 'md_rubel_al_mamun', room_kind = 'chem_lab', credit = 0.75 WHERE id = 'CHEM1208'"
-        )
+            # Seed Chemistry courses only when unassigned
+            cur.execute(
+                "UPDATE courses SET teacher1_id = COALESCE(teacher1_id, 'mohammad_hasan_morshed'), teacher2_id = COALESCE(teacher2_id, 'abm_mamun_jamal') WHERE id = 'CHEM1207'"
+            )
+            cur.execute(
+                "UPDATE courses SET teacher1_id = COALESCE(teacher1_id, 'md_abdul_motin'), teacher2_id = COALESCE(teacher2_id, 'md_rubel_al_mamun'), room_kind = 'chem_lab', credit = 0.75 WHERE id = 'CHEM1208'"
+            )
 
-        cur.execute("DELETE FROM assignments WHERE course_id IN ('CHEM1207', 'CHEM1208')")
-        for sec in ('A', 'B'):
-            cur.execute("INSERT INTO assignments (course_id, section, teacher_id) VALUES ('CHEM1207', ?, 'mohammad_hasan_morshed')", (sec,))
-            cur.execute("INSERT INTO assignments (course_id, section, teacher_id) VALUES ('CHEM1207', ?, 'abm_mamun_jamal')", (sec,))
-            for grp in ('G1', 'G2'):
-                cur.execute("INSERT INTO assignments (course_id, section, \"group\", teacher_id) VALUES ('CHEM1208', ?, ?, 'md_abdul_motin')", (sec, grp))
-                cur.execute("INSERT INTO assignments (course_id, section, \"group\", teacher_id) VALUES ('CHEM1208', ?, ?, 'md_rubel_al_mamun')", (sec, grp))
+            for cid_chk, t_pair in [
+                ("CHEM1207", ("mohammad_hasan_morshed", "abm_mamun_jamal")),
+                ("CHEM1208", ("md_abdul_motin", "md_rubel_al_mamun")),
+            ]:
+                cur.execute("SELECT COUNT(*) FROM assignments WHERE course_id = ?", (cid_chk,))
+                if cur.fetchone()[0] == 0:
+                    if cid_chk == "CHEM1207":
+                        for sec in ('A', 'B'):
+                            for tid_a in t_pair:
+                                cur.execute("INSERT INTO assignments (course_id, section, teacher_id) VALUES (?, ?, ?)", (cid_chk, sec, tid_a))
+                    else:
+                        for sec in ('A', 'B'):
+                            for grp in ('G1', 'G2'):
+                                for tid_a in t_pair:
+                                    cur.execute("INSERT INTO assignments (course_id, section, \"group\", teacher_id) VALUES (?, ?, ?, ?)", (cid_chk, sec, grp, tid_a))
 
-        # Ensure CSE1204/CSE1205 in batch 1-2 have complete teachers for solver feasibility
-        cur.execute("UPDATE courses SET teacher2_id = 'md_badiuzzaman_shuvo' WHERE id = 'CSE1204' AND teacher2_id IS NULL")
-        cur.execute("UPDATE courses SET teacher1_id = 'dola_das', teacher2_id = 'kazi_saeed_alam' WHERE id = 'CSE1205'")
+            # Ensure CSE1204/CSE1205 in batch 1-2 have initial teachers only if unassigned
+            cur.execute("UPDATE courses SET teacher2_id = COALESCE(teacher2_id, 'md_badiuzzaman_shuvo') WHERE id = 'CSE1204'")
+            cur.execute("UPDATE courses SET teacher1_id = COALESCE(teacher1_id, 'dola_das'), teacher2_id = COALESCE(teacher2_id, 'kazi_saeed_alam') WHERE id = 'CSE1205'")
+            cur.execute("INSERT OR REPLACE INTO app_settings (key, value) VALUES ('legacy_chem_12_seed_v1', '1')")
 
         # 6. Project & Thesis courses (CSE 3200 in 3-2, CSE 4000 in 4-1 & 4-2)
         project_courses = [

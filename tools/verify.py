@@ -205,10 +205,12 @@ def verify(problem: Problem, solution: Solution) -> list[str]:
             if expected_syncable and len(s) > 1:
                 faults.append(f"H9 {key} groups are not synchronised: starts {sorted(s)}")
 
-    # H10 (Constraint 2): One teacher must not have two consecutive classes for different courses
-    adjacent_pairs = [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (6, 7), (7, 8)]
-    if problem.options.get("teacher_consecutive_include_lunch", False):
-        adjacent_pairs.append((5, 6))
+    # H10 (Per-Teacher Flagged No-Consecutive Rule):
+    # Teachers with no_consecutive_classes=True must NOT have any consecutive separate classes
+    # (either same course or different courses, eid1 != eid2).
+    # Other teachers (no_consecutive_classes=False) are allowed consecutive classes of both.
+    include_lunch = bool(problem.options.get("teacher_consecutive_include_lunch", False))
+    adjacent_pairs = grid.adjacent_period_pairs(include_lunch=include_lunch)
 
     teacher_day_slots = defaultdict(lambda: defaultdict(dict))
     for a in solution.assignments:
@@ -222,9 +224,11 @@ def verify(problem: Problem, solution: Solution) -> list[str]:
             for tid in ev.teacher_ids:
                 teacher_day_slots[tid][d][p] = (clean_code, ev.eid, ev.label)
 
-    ev_by_eid = {ev.eid: ev for ev in problem.events}
     for tid, days in teacher_day_slots.items():
-        tname = problem.teachers[tid].name if tid in problem.teachers else tid
+        t_obj = problem.teachers.get(tid)
+        if not (t_obj and t_obj.no_consecutive_classes):
+            continue
+        tname = t_obj.name
         for d, pmap in days.items():
             day_name = grid.days[d]
             for (p1, p2) in adjacent_pairs:
@@ -232,23 +236,11 @@ def verify(problem: Problem, solution: Solution) -> list[str]:
                     c1, eid1, label1 = pmap[p1]
                     c2, eid2, label2 = pmap[p2]
                     if eid1 == eid2:
-                        continue  # same multi-period meeting
-                    if c1 != c2:
-                        ev1 = ev_by_eid.get(eid1)
-                        ev2 = ev_by_eid.get(eid2)
-                        fixed1 = bool(ev1 and ev1.allowed_slots)
-                        fixed2 = bool(ev2 and ev2.allowed_slots)
-                        is_lab1 = ev1.is_lab if ev1 else False
-                        is_lab2 = ev2.is_lab if ev2 else False
-                        # Across Snack Break (2, 3): allow transition between lab and theory, or user-pinned slots
-                        if (p1, p2) == (2, 3) and (is_lab1 != is_lab2 or (fixed1 and fixed2)):
-                            continue
-                        if fixed1 and fixed2:
-                            continue
-                        faults.append(
-                            f"H10 {tname} has consecutive classes for different courses on {day_name}: "
-                            f"{label1} at {grid.periods[p1].name} and {label2} at {grid.periods[p2].name}"
-                        )
+                        continue  # same continuous multi-period lab meeting
+                    faults.append(
+                        f"H10 {tname} (No Consecutive rule ON) has consecutive classes on {day_name}: "
+                        f"{label1} at {grid.periods[p1].name} and {label2} at {grid.periods[p2].name}"
+                    )
 
     # H11 (Constraint 3): Course slot availability, fixed slots, and specific room assignment
     for a in solution.assignments:

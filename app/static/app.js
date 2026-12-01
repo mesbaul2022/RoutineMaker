@@ -80,6 +80,7 @@ function setupEventListeners() {
   document.getElementById("teacher-search-input")?.addEventListener("input", renderTeachers);
   document.getElementById("teacher-dept-select")?.addEventListener("change", renderTeachers);
   document.getElementById("teacher-status-select")?.addEventListener("change", renderTeachers);
+  document.getElementById("teacher-consecutive-select")?.addEventListener("change", renderTeachers);
   document.getElementById("btn-add-teacher")?.addEventListener("click", () => openTeacherModal());
 
   // Courses filters
@@ -205,10 +206,13 @@ function renderTeachers() {
   const search = (document.getElementById("teacher-search-input")?.value || "").toLowerCase().trim();
   const deptFilter = document.getElementById("teacher-dept-select")?.value || "";
   const statusFilter = document.getElementById("teacher-status-select")?.value || "";
+  const consecFilter = document.getElementById("teacher-consecutive-select")?.value || "";
 
   const filtered = state.teachers.filter((t) => {
     if (deptFilter && t.department !== deptFilter) return false;
     if (statusFilter && t.status !== statusFilter) return false;
+    if (consecFilter === "strict" && !t.no_consecutive_classes) return false;
+    if (consecFilter === "flexible" && t.no_consecutive_classes) return false;
     if (search) {
       const matchName = t.full_name.toLowerCase().includes(search);
       const matchCode = t.short_code.toLowerCase().includes(search);
@@ -221,7 +225,7 @@ function renderTeachers() {
   document.getElementById("teachers-count").textContent = filtered.length;
 
   if (filtered.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: var(--text-muted); padding: 2rem;">No teachers found matching criteria.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; color: var(--text-muted); padding: 2rem;">No teachers found matching criteria.</td></tr>`;
     return;
   }
 
@@ -232,6 +236,11 @@ function renderTeachers() {
       const statusBadge = isActive
         ? `<span class="badge badge-active">Active</span>`
         : `<span class="badge badge-leave">On Leave</span>`;
+
+      const isStrict = Boolean(t.no_consecutive_classes);
+      const consecBadge = isStrict
+        ? `<button type="button" class="badge-consec-strict" onclick="toggleTeacherConsecutiveFlag('${t.id}', true)" title="Flag ON: Strictly NO consecutive classes (both same &amp; diff course, S10 disabled). Click to turn OFF.">🔒 Flag ON · No Consec.</button>`
+        : `<button type="button" class="badge-consec-flex" onclick="toggleTeacherConsecutiveFlag('${t.id}', false)" title="Flag OFF: Allowed consecutive classes (prefers same course via S10). Click to turn ON.">⚡ Flag OFF · Flexible</button>`;
 
       let availBadge = "";
       if (!isActive) {
@@ -257,6 +266,9 @@ function renderTeachers() {
           </button>
         </td>
         <td>
+          ${consecBadge}
+        </td>
+        <td>
           ${availBadge}
         </td>
         <td style="text-align: right; white-space: nowrap;">
@@ -268,6 +280,31 @@ function renderTeachers() {
     `;
     })
     .join("");
+}
+
+async function toggleTeacherConsecutiveFlag(teacherId, currentFlag) {
+  const nextFlag = !currentFlag;
+  try {
+    const res = await fetch(`/api/teachers/${teacherId}/consecutive-flag`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ no_consecutive_classes: nextFlag }),
+    });
+    if (!res.ok) throw new Error("Failed to update consecutive rule flag");
+    const updated = await res.json();
+
+    const idx = state.teachers.findIndex((t) => t.id === teacherId);
+    if (idx !== -1) state.teachers[idx] = updated;
+
+    renderTeachers();
+    showToast(
+      nextFlag
+        ? `Flag ON for ${updated.short_code}: No consecutive classes (H10 strict, S10 disabled)`
+        : `Flag OFF for ${updated.short_code}: Flexible consecutive mode (prefers same course via S10)`
+    );
+  } catch (err) {
+    showToast(`Error: ${err.message}`, true);
+  }
 }
 
 async function toggleTeacherStatus(teacherId, currentStatus) {
@@ -299,6 +336,8 @@ function openTeacherModal(teacherId = null) {
 
   form.reset();
   document.getElementById("teacher-form-id").value = "";
+  const consecChk = document.getElementById("teacher-no-consecutive");
+  if (consecChk) consecChk.checked = false;
 
   if (teacherId) {
     const teacher = state.teachers.find((t) => t.id === teacherId);
@@ -310,6 +349,7 @@ function openTeacherModal(teacherId = null) {
       document.getElementById("teacher-dept").value = teacher.department;
       document.getElementById("teacher-form-status").value = teacher.status;
       document.getElementById("teacher-maxperiods").value = teacher.max_periods_per_day;
+      if (consecChk) consecChk.checked = Boolean(teacher.no_consecutive_classes);
     }
   } else {
     title.textContent = "Add Teacher";
@@ -331,8 +371,9 @@ async function handleTeacherSubmit(e) {
   const department = document.getElementById("teacher-dept").value;
   const status = document.getElementById("teacher-form-status").value;
   const max_periods_per_day = parseInt(document.getElementById("teacher-maxperiods").value, 10);
+  const no_consecutive_classes = Boolean(document.getElementById("teacher-no-consecutive")?.checked);
 
-  const payload = { full_name, short_code, department, status, max_periods_per_day };
+  const payload = { full_name, short_code, department, status, max_periods_per_day, no_consecutive_classes };
 
   try {
     let res;
@@ -479,6 +520,16 @@ async function openTeacherAvailabilityModal(teacherId) {
   document.getElementById("modal-avail-shortcode").textContent = teacher ? teacher.short_code : "";
   document.getElementById("modal-avail-id").textContent = teacherId;
   document.getElementById("modal-avail-status-text").textContent = teacher ? (teacher.status === "active" ? "Active" : "On Leave") : "";
+  const availConsecEl = document.getElementById("modal-avail-consec-badge");
+  if (availConsecEl && teacher) {
+    if (teacher.no_consecutive_classes) {
+      availConsecEl.textContent = "🔒 Flag ON (No Consec.)";
+      availConsecEl.style.color = "#B91C1C";
+    } else {
+      availConsecEl.textContent = "⚡ Flag OFF (Flexible)";
+      availConsecEl.style.color = "#047857";
+    }
+  }
   const deptBadge = document.getElementById("modal-avail-dept-badge");
   if (deptBadge && teacher) {
     deptBadge.textContent = teacher.department;

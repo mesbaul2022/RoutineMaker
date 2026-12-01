@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Source+Serif+4:opsz,wght@8..60,600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/style.css?v=3.5.5">
+  <link rel="stylesheet" href="/static/style.css?v=3.7.0">
 </head>
 <body>
   <!-- Navigation Header -->
@@ -264,8 +264,8 @@
           <div class="home-feature-card">
             <div class="feature-icon">⚖️</div>
             <div>
-              <h4>Teacher Workload Protection</h4>
-              <p>Enforces daily period ceilings, caps teachers at <strong>at most 2 lab sessions/day</strong> (preferring 1/day), and prohibits consecutive back-to-back lectures of different courses.</p>
+              <h4>Per-Teacher Consecutive Class Flag &amp; Load Protection</h4>
+              <p>Toggle the <strong>No Consecutive Classes</strong> flag per teacher (strict H10: blocks consecutive same &amp; diff courses, disables S10) while flexible faculty prioritize same-course back-to-back sections (S10).</p>
             </div>
           </div>
 
@@ -371,6 +371,11 @@
             <option value="active">Active only</option>
             <option value="on_leave">On-leave only</option>
           </select>
+          <select id="teacher-consecutive-select">
+            <option value="">All Consecutive Rules</option>
+            <option value="strict">🔒 Flag ON (No Consecutive)</option>
+            <option value="flexible">⚡ Flag OFF (Flexible + S10)</option>
+          </select>
         </div>
         <div class="toolbar-actions" style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
           <button type="button" class="btn btn-outline btn-sm" onclick="openBulkImportModal('teachers')" title="Import teachers from Excel (.xlsx) or CSV (.csv)">
@@ -407,6 +412,7 @@
                 <th>Department</th>
                 <th>Max Periods / Day</th>
                 <th>Status</th>
+                <th>Consecutive Classes Flag</th>
                 <th>Slot Availability</th>
                 <th style="text-align: right;">Actions</th>
               </tr>
@@ -995,6 +1001,21 @@
             <label for="teacher-maxperiods">Max Periods / Day</label>
             <input type="number" id="teacher-maxperiods" min="1" max="9" value="5" />
           </div>
+          <div class="form-group">
+            <label style="margin-bottom: 0.35rem;">Consecutive Classes Policy (H10 Strict vs S10 Flexible)</label>
+            <label class="flag-toggle-box" for="teacher-no-consecutive">
+              <input type="checkbox" id="teacher-no-consecutive" />
+              <div>
+                <div style="font-weight: 700; font-size: 0.88rem; color: #0F172A;">
+                  🚫 No Consecutive Classes (Turn Flag ON)
+                </div>
+                <div style="font-size: 0.77rem; color: #475569; margin-top: 0.2rem; line-height: 1.4;">
+                  <b>Flag ON:</b> Strictly prohibits ANY back-to-back classes (both same course and different courses; S10 disabled).<br/>
+                  <b>Flag OFF (Default):</b> Allowed consecutive same &amp; different courses; solver prioritizes same-course back-to-back via S10.
+                </div>
+              </div>
+            </label>
+          </div>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-outline" onclick="closeTeacherModal()">Cancel</button>
@@ -1252,6 +1273,10 @@
             <div class="avail-stat-item">
               <span class="avail-stat-label">Status</span>
               <span class="avail-stat-val" id="modal-avail-status-text">Active</span>
+            </div>
+            <div class="avail-stat-item">
+              <span class="avail-stat-label">Consecutive Rule</span>
+              <span class="avail-stat-val" id="modal-avail-consec-badge" style="font-size: 0.85rem;">⚡ Flag OFF</span>
             </div>
             <div class="avail-stat-item">
               <span class="avail-stat-label">Blocked Slots</span>
@@ -1669,8 +1694,8 @@
                   </tr>
                   <tr>
                     <td><b>Teachers</b></td>
-                    <td><code>full_name</code>, <code>short_code</code>, <code>department</code>, <code>status</code>, <code>max_periods_per_day</code></td>
-                    <td>Faculty roster with unique short codes and daily period constraints.</td>
+                    <td><code>full_name</code>, <code>short_code</code>, <code>department</code>, <code>status</code>, <code>max_periods_per_day</code>, <code>no_consecutive_classes</code></td>
+                    <td>Faculty roster with unique short codes, daily period caps, and strict No-Consecutive flags.</td>
                   </tr>
                   <tr>
                     <td><b>Courses</b></td>
@@ -1773,6 +1798,12 @@
                     <td>Integer <code>1</code> to <code>9</code></td>
                     <td>Maximum teaching periods per day (default: <code>5</code>)</td>
                   </tr>
+                  <tr>
+                    <td><code>no_consecutive_classes</code></td>
+                    <td>Optional</td>
+                    <td><code>Yes</code>/<code>ON</code> or <code>No</code>/<code>OFF</code></td>
+                    <td>Flag ON blocks consecutive same/diff-course classes (S10 off). Default: <code>No</code></td>
+                  </tr>
                 </tbody>
               </table>
             </div>
@@ -1787,6 +1818,7 @@
                     <th>department</th>
                     <th>status</th>
                     <th>max_periods_per_day</th>
+                    <th>no_consecutive_classes</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1796,6 +1828,7 @@
                     <td>CSE</td>
                     <td>Active</td>
                     <td>5</td>
+                    <td>Yes</td>
                   </tr>
                   <tr>
                     <td>Dr. K. S. Anderson</td>
@@ -1803,6 +1836,7 @@
                     <td>CSE</td>
                     <td>Active</td>
                     <td>4</td>
+                    <td>No</td>
                   </tr>
                   <tr>
                     <td>Dr. A. B. M. A. Hashem</td>
@@ -1810,6 +1844,7 @@
                     <td>CHEM</td>
                     <td>Active</td>
                     <td>4</td>
+                    <td>No</td>
                   </tr>
                 </tbody>
               </table>
@@ -2154,6 +2189,6 @@
     <span id="toast-message">Notification</span>
   </div>
 
-  <script src="/static/app.js?v=3.6.4"></script>
+  <script src="/static/app.js?v=3.7.0"></script>
 </body>
 </html>

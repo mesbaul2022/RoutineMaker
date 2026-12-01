@@ -16,7 +16,7 @@
    - 3.2 [Flexible Bulk Import / Export Hub & Input Formats (`Bulk I/O`)](#32-flexible-bulk-import--export-hub--input-formats-bulk-io)
    - 3.3 [Department Class Time Slots & Schedule Customizer (`Time Slots`)](#33-department-class-time-slots--schedule-customizer-time-slots)
    - 3.4 [Classrooms & Laboratories Facility Manager (`Rooms & Labs`)](#34-classrooms--laboratories-facility-manager-rooms--labs)
-   - 3.5 [Faculty Management & Manual Slot Flexibility (`Teachers` — Constraint 1 & H12/S11)](#35-faculty-management--manual-slot-flexibility-teachers--constraint-1--h12s11)
+   - 3.5 [Faculty Management & Manual Slot Flexibility (`Teachers` — Constraint 1, Flagged `H10`/`S10` & `H12`/`S11`)](#35-faculty-management--manual-slot-flexibility-teachers--constraint-1-flagged-h10s10--h12s11)
    - 3.6 [Course Room Preferences, Hierarchical Slot + Room Pinning (`Courses` — Constraint 3 / H11)](#36-course-room-preferences-hierarchical-slot--room-pinning-courses--constraint-3--h11)
    - 3.7 [Dynamic Term Status Control (`ON` vs `OFF`) & Resource Refresh](#37-dynamic-term-status-control-on-vs-off--resource-refresh)
    - 3.8 [Course Assignment, Co-Teaching & Batch Scoping (`Assignments` — H8)](#38-course-assignment-co-teaching--batch-scoping-assignments--h8)
@@ -51,7 +51,9 @@ Key capabilities handled natively:
 - **Course, Section & Group-Level Slot + Target Room Pinning (`Constraint 3` / `H11`)**: Interactive weekly grid and rule builder allowing fixed/blocked slots optionally scoped to **`All Sections & Groups`**, **`Section A` / `Section B`**, or **1.5-credit lab groups (`Group A1`, `Group A2`, `Group B1`, `Group B2`)**, paired with an optional target room selector (`CourseSlotRule.room_id`).
 - **Concurrent Multi-Group Lab Cell Rendering**: Timetable cells stack multiple distinct lab courses or rooms running simultaneously for different groups of the same section (e.g., `CSE1204 (B1)` in `CSE Lab 107` and `CSE1206 (B2)` in `CSE Lab 104` in Monday `P7–P9`) inside both Section timetables and the Master Batches view.
 - **Constraint 1 (`H7`)**: Per-teacher daily/weekly slot unavailability matrices plus full-week `on_leave` blocking.
-- **Constraint 2 (`H10` / `S10`)**: Hard prohibition of consecutive different-course classes for any teacher (with cross-Snack Break Block 1 $\leftrightarrow$ Block 2 lab-theory transition harmony and explicit fixed-slot override), paired with a strong reward bonus for back-to-back Section A & B classes of the same course (`S10`).
+- **Per-Teacher Consecutive Classes Flag (`H10` / `S10`)**:
+  - **Flag `ON` (`no_consecutive_classes = True`)**: Hard rule **`H10`** strictly forbids **ANY** two separate consecutive classes (`eid1 != eid2`)—covering **both** same-course (Section A/B) and different-course transitions—and automatically excludes Soft Constraint **`S10`** for that teacher.
+  - **Flag `OFF` (`no_consecutive_classes = False`)**: Other teachers may take consecutive classes of **both** same and different courses freely, while Soft Constraint **`S10`** (`-30` bonus) actively prioritizes assigning back-to-back Section A & B classes of the same course whenever possible.
 - **Teacher Daily Lab Cap (`H12` / `S11`)**: Strict ceiling of at most `2` lab sessions per day per teacher (never capping student cohorts) with strong optimization pressure toward $\le 1$ lab session per day (`S11`).
 - **Dynamic Term Control & Freeze Scheduling**: Toggling any term `OFF` automatically clears its stale `scheduled_assignments` rows to free teachers and rooms immediately; **Incremental / Freeze Mode** locks existing ongoing batches (`x == 1`) while fitting new terms around them.
 
@@ -164,6 +166,7 @@ Defined in [`TEACHER_COLUMNS`](app/bulk_io.py#L76-L107) and imported via [`impor
 | `Department` | No | `CSE`, `ECE`, `EEE`, `ME`, `MATH`, `PHY`, `HUM`, `CHEM` | Defaults to `CSE` |
 | `Status` | No | `Active` or `On Leave` | Setting `On Leave` blocks all 45 weekly slots; defaults to `Active` |
 | `Max Periods / Day` | No | Integer `1`–`9` | Daily load guideline (soft S4 & hard ceiling `cap * n_days`); defaults to `5` |
+| `No Consecutive Classes` | No | `Yes`/`ON` or `No`/`OFF` | `Yes`/`ON` forbids consecutive same/different-course classes (`H10` strict, `S10` disabled); `No`/`OFF` allows both and prioritizes same-course back-to-back (`S10`). Default: `No` |
 
 ##### 2. Courses Format (`Courses` sheet or `courses.csv` / `courses.xlsx`)
 Defined in [`COURSE_COLUMNS`](app/bulk_io.py#L109-L176) and imported via [`import_courses_data`](app/bulk_io.py#L812-L974):
@@ -217,13 +220,17 @@ Managed in **`🏫 Rooms & Labs`** and backed by [`/api/rooms`](app/main.py#L160
 
 ---
 
-### 3.5 Faculty Management & Manual Slot Flexibility (`Teachers` — Constraint 1 & H12/S11)
-- **Teacher Profiles & Daily Ceilings**: Managed in [`Teacher`](app/db.py#L18-L29) with `short_code`, `department`, `status` (`active` or `on_leave`), and `max_periods_per_day` (soft threshold used in `S4` and hard weekly upper bound `max_periods_per_day * n_days`).
+### 3.5 Faculty Management & Manual Slot Flexibility (`Teachers` — Constraint 1, Flagged `H10`/`S10` & `H12`/`S11`)
+- **Teacher Profiles & Daily Ceilings**: Managed in [`Teacher`](app/db.py#L18-L30) with `short_code`, `department`, `status` (`active` or `on_leave`), `no_consecutive_classes` (`False` / `True`), and `max_periods_per_day` (soft threshold used in `S4` and hard weekly upper bound `max_periods_per_day * n_days`).
+- **Per-Teacher Consecutive Classes Flag (`ON` vs `OFF`)**:
+  - Toggleable directly from the **`Consecutive Classes Flag`** column in the Teachers table (`PATCH /api/teachers/{teacher_id}/consecutive-flag`), via the checkbox in the **Add / Edit Teacher** modal, or in bulk via the **`No Consecutive Classes`** column in Excel/CSV import/export ([`app/bulk_io.py#L107-L112`](app/bulk_io.py#L107-L112)).
+  - **Flag `ON` (`🔒 Flag ON · No Consec.`)**: Teacher is prohibited by Hard Constraint `H10` from having ANY consecutive separate classes (whether same course or different courses), and Soft Constraint `S10` (`same_course_consecutive`) is turned OFF for them. Displayed with a `🚫 No Consec.` badge on the Master Routine and `🚫 No Consecutive Classes` on individual faculty cards.
+  - **Flag `OFF` (`⚡ Flag OFF · Flexible`)**: Teacher can take consecutive classes of both same and different courses (`H10` not applied), while Soft Constraint `S10` (`-30` bonus) actively encourages scheduling back-to-back Section A & B lectures of the same course whenever possible.
 - **Constraint 1 (Manual Slot Unavailability)**:
   - **Daily restrictions**: `day = "daily"` (or `"all"` / `"*"`), e.g. `P1,P2,P3` blocks 08:00–10:30 AM across all working days.
   - **Weekly day-specific restrictions**: e.g. Monday `P1,P2,P3` and Tuesday `P7,P8,P9`.
   - **On-Leave toggle**: Setting `status="on_leave"` expands blocked slots to all `grid.n_slots` slots (`0..44`).
-  - Rendered with hatched `"Off"` indicators on both the Teachers Master Routine and individual teacher cards ([`routine/report.py#L551-L556`](routine/report.py#L551-L556)).
+  - Rendered with hatched `"Off"` indicators on both the Teachers Master Routine and individual teacher cards ([`routine/report.py#L557-L563`](routine/report.py#L557-L563)).
 - **Teacher Daily Lab Workload Cap (`H12` & `S11`)**:
   - **Hard Constraint H12**: No teacher is assigned more than `max_teacher_labs_per_day = 2` lab sessions on the same day.
   - **Soft Constraint S11**: Strongly rewards placing at most `1` lab session per day per teacher whenever mathematically possible (`weight = 120`). Student cohorts remain exempt so multi-lab student days pack legally.
@@ -396,13 +403,20 @@ Every schedule accepted by the system satisfies **all 13 hard constraints (`H0`�
    - **Compatible Group Slot Constraints**: Sibling groups do not hold disjoint fixed `allowed_slots` or mutually conflicting `blocked_slots` (e.g. `Group B1` fixed to Sunday vs `Group B2` fixed to Monday waives hard sync automatically).
 2. **Paired 0.75-Credit Sync** ([`_c_sync_paired_labs`](routine/scheduler.py#L365-L374)): Links mutually paired `0.75`-cr events (`G1` $\leftrightarrow$ `G2`) unconditionally to the exact same block start ($S_{e_A} = S_{e_B}$).
 
-#### H10: Prohibition of Teacher Consecutive Different-Course Classes (Constraint 2 Hard Rule)
-- **Rule**: A teacher must not teach consecutive periods belonging to *different* courses on the same day (excluding roomless `CSE 3200`/`CSE 4000`), with two targeted institutional exemptions:
-  - **Adjacent Pairs**: Within blocks `(0,1), (1,2), (3,4), (4,5), (6,7), (7,8)` plus `(2,3)` across the 10-minute morning Snack Break (`(5,6)` Lunch Break included only if `teacher_consecutive_include_lunch=True`).
-  - **Cross-Snack Break Lab–Theory Harmony & Explicit User Pins** ([`routine/scheduler.py#L466-L475`](routine/scheduler.py#L466-L475) & [`tools/verify.py#L239-L248`](tools/verify.py#L239-L248)): Across Snack Break (`(2, 3)` / `P3`$\to$`P4`), a transition between a **3-period lab session in Block 1 and a theory lecture in Block 2** (or vice versa, `is_lab1 != is_lab2`) is permitted, and any pair where **both events carry explicit Constraint 3 fixed `allowed_slots`** overrides `H10` so user-pinned non-departmental courses never deadlock.
-- **Implementation**:
-  1. **Positive-Literal Cliques** ([`L449-L475`](routine/scheduler.py#L449-L475)): Direct pairwise/clique `AddAtMostOne` constraints without cancellation slack.
-  2. **Implied Block-Capacity Cut** ([`L477-L509`](routine/scheduler.py#L477-L509)): Bounds theory periods plus `(len(blk) - 1) * lab_starts` inside any 3-period block to $\le |B| - 1 = 2$ whenever no single theory course has $\ge 3$ distinct cohorts landing there.
+#### H10: Per-Teacher Flagged Prohibition of Consecutive Classes (Hard Rule for Flag ON Teachers)
+- **Rule & Scope (`teacher.no_consecutive_classes`)**:
+  - **Teachers with Flag `ON` (`no_consecutive_classes = True`)**: Must **never** be assigned two separate consecutive classes (`eid1 != eid2`) on adjacent periods on the same day—covering **BOTH same-course (`Sec A` + `Sec B`) AND different-course** sessions (excluding single continuous multi-period lab sessions `eid1 == eid2` and roomless projects `CSE 3200`/`4000`).
+  - **Other Teachers with Flag `OFF` (`no_consecutive_classes = False`)**: Completely exempt from `H10`, allowing consecutive classes of both same and different courses while Soft Constraint `S10` guides the solver toward back-to-back same-course sections when possible.
+- **Dynamic Adjacent Period Pairs** ([`TimeGrid.adjacent_period_pairs`](routine/timegrid.py#L157-L186)):
+  On the default KUET topology, includes within-block transitions plus short breaks `< 30` min (`Snack break` `(2, 3)`):
+  $$A_{\text{pairs}} = \{(0,1), (1,2), \underbrace{(2,3)}_{\text{10m Snack}}, (3,4), (4,5), (6,7), (7,8)\}$$
+  excluding long `Lunch & prayer` (`>= 30` min, `(5, 6)`) unless `teacher_consecutive_include_lunch=True`.
+- **Implementation Logic** ([`_c_teacher_diff_course_consecutive`](routine/scheduler.py#L439-L512)):
+  1. **Unified Deduplicated Clique Mutex (`L461-L486`)**: For every flagged teacher $T$ (`no_consecutive_classes = True`), day $d$, and $(p_1, p_2) \in A_{\text{pairs}}$, collects placement literals covering $t_1 = d P + p_1$ or $t_2 = d P + p_2$ deduplicated by variable index (`v.Index()`):
+     $$\text{AddAtMostOne}\!\left( L_T(t_1) \cup L_T(t_2) \right)$$
+     Because a single continuous 3-period lab variable spanning both $t_1$ and $t_2$ is deduplicated to a single literal, `AddAtMostOne` natively permits one unbroken lab block while strictly forbidding any two separate classes (same or different course, theory+theory, or lab+theory) from touching.
+  2. **Implied Block-Capacity Cut (`L488-L512`)**: Within every contiguous block $B$ of length $k \ge 3$ where every internal step is adjacent, caps separate theory classes plus weighted lab starts to at most $\lceil k/2 \rceil = 2$ (e.g., `P1` and `P3`, or 1 lab):
+     $$\sum_{s \in B_d} \sum_{x \in \text{th\_lits}(T, s)} x \;+\; \lceil k / 2 \rceil \sum_{x \in \text{lab\_starts}(T, B_d[0])} x \;\le\; \lceil k / 2 \rceil$$
 
 #### H11: Hierarchical Course Slot Availability, Fixed Slots & Target Rooms (Constraint 3)
 - **Resolution & Rule Merging** ([`_apply_course_slot_rules`](app/db_loader.py#L637-L724)):
@@ -454,7 +468,7 @@ $$\min Z = \sum_{k \in \{1..9, 11\}} w_k \cdot \text{Penalty}_k \;-\; w_{10} \cd
 | **S7** | `theory_slot_priority` | `2` | Theory | Steers lectures to prime mid-morning slots ($P4 > P5 > P6 > P3 > P2 > P1 > P7 > P8 > P9$). | [`L658-L670`](routine/scheduler.py#L658-L670) |
 | **S8** | `block_gap` | `10` | Students | Penalizes U-shaped gaps inside Block 1 (`P1&P3` busy, `P2` free) & Block 2 (`P4&P6` busy, `P5` free). | [`L672-L685`](routine/scheduler.py#L672-L685) |
 | **S9** | `lab_room_priority` | `2` | Labs | Ranks `CSE-103/104/201/202/305` affinity (`CSE3218`, `42xx`, `41xx`) and penalizes overflow `CSE-306` (`cost 1000`). | [`L687-L732`](routine/scheduler.py#L687-L732) |
-| **S10** | `same_course_consecutive` | `-30` (bonus) | Teachers | Maximizes back-to-back Section A & B classes of the same course (**Constraint 2**). | [`L734-L790`](routine/scheduler.py#L734-L790) |
+| **S10** | `same_course_consecutive` | `-30` (bonus) | Flexible Teachers (`Flag OFF`) | Maximizes back-to-back Section A & B classes of the same course; automatically excluded for `Flag ON` teachers. | [`L742-L798`](routine/scheduler.py#L742-L798) |
 | **S11** | `teacher_extra_lab_day` | `120` | Teachers | Strongly favors $\le 1$ lab session/day per teacher (`2`/day permitted only when necessary). | [`L792-L825`](routine/scheduler.py#L792-L825) |
 
 ---
@@ -499,9 +513,9 @@ Implemented in [`tools/verify.py`](tools/verify.py#L26-L308) independently of CP
 - `H4` distinct days (`L135-L142`)
 - `H8` one theory course per batch per teacher (`L144-L157`)
 - `H9` conditional syncable group labs (`L159-L206`)
-- `H10` consecutive different-course prohibition including `(2,3)` lab-theory snack-break harmony and fixed-slot exemption (`L208-L251`)
-- `H11` course blocked/allowed slot and specific target `slot_room_rules` compliance (`L253-L283`)
-- `H12` teacher daily lab ceiling (`L285-L306`)
+- `H10` strict per-teacher `no_consecutive_classes` check verifying Flag ON teachers have zero consecutive separate classes (same or different course) across [`adjacent_period_pairs`](routine/timegrid.py#L157-L186), while allowing consecutive classes for Flag OFF teachers ([`tools/verify.py#L208-L244`](tools/verify.py#L208-L244))
+- `H11` course blocked/allowed slot and specific target `slot_room_rules` compliance (`L246-L276`)
+- `H12` teacher daily lab ceiling (`L278-L300`)
 
 ---
 
@@ -511,7 +525,7 @@ Implemented in [`tools/verify.py`](tools/verify.py#L26-L308) independently of CP
 
 | Table (`Class`) | Purpose | Key Columns & Notable Extensions | Line Ref |
 |:---|:---|:---|:---|
-| `teachers` ([`Teacher`](app/db.py#L18-L29)) | Faculty profiles | `id`, `full_name`, `short_code`, `department`, `status`, `max_periods_per_day` | [`L18-L29`](app/db.py#L18-L29) |
+| `teachers` ([`Teacher`](app/db.py#L18-L30)) | Faculty profiles | `id`, `full_name`, `short_code`, `department`, `status`, `max_periods_per_day`, **`no_consecutive_classes`** | [`L18-L30`](app/db.py#L18-L30) |
 | `rooms` ([`Room`](app/db.py#L32-L38)) | Classrooms & labs | `id`, `name`, `kind`, `capacity` | [`L32-L38`](app/db.py#L32-L38) |
 | `batches` ([`Batch`](app/db.py#L41-L53)) | Academic terms (`1-1`..`4-2`) | `id`, `name`, `sections`, `groups`, `section_size`, `group_size`, `status` (`on`/`off`) | [`L41-L53`](app/db.py#L41-L53) |
 | `courses` ([`Course`](app/db.py#L56-L78)) | Syllabus courses | `id`, `title`, `batch_id`, `kind`, `room_kind`, `credit`, `category`, **`allowed_rooms`**, `paired_course_id`, `teacher1_id`, `teacher2_id` | [`L56-L78`](app/db.py#L56-L78) |
@@ -524,7 +538,7 @@ Implemented in [`tools/verify.py`](tools/verify.py#L26-L308) independently of CP
 ### Core FastAPI Endpoints (`app/main.py`)
 
 - **Time Grid**: `GET /api/time-grid`, `POST /api/time-grid`, `POST /api/time-grid/preview`, `POST /api/time-grid/reset`
-- **Teachers & Availability**: `GET/POST /api/teachers`, `PUT/DELETE /api/teachers/{id}`, `PATCH /api/teachers/{id}/status`, `GET/PUT/DELETE /api/teachers/{id}/availability`, `POST/DELETE /api/teachers/{id}/availability/rule`
+- **Teachers & Availability**: `GET/POST /api/teachers`, `PUT/DELETE /api/teachers/{id}`, `PATCH /api/teachers/{id}/status`, `PATCH /api/teachers/{id}/consecutive-flag`, `GET/PUT/DELETE /api/teachers/{id}/availability`, `POST/DELETE /api/teachers/{id}/availability/rule`
 - **Courses & Slot/Room Rules**: `GET/POST /api/courses`, `PUT/DELETE /api/courses/{id}`, `POST /api/courses/{id}/assign-teachers`, `GET/PUT/DELETE /api/courses/{id}/availability`, `POST/DELETE /api/courses/{id}/availability/rule`
 - **Rooms & Labs**: `GET/POST /api/rooms`, `PUT/DELETE /api/rooms/{id}`
 - **Batches & Assignments**: `GET /api/batches`, `PATCH /api/batches/{batch_id}/status`, `GET/POST /api/assignments`, `POST /api/assignments/save-slot`, `DELETE /api/assignments/{id}`
@@ -618,7 +632,18 @@ Below are live screenshots captured from the production web application and gene
 
 ---
 
-### Screenshot 12: Labs & Rooms Master Routine & Individual Teacher Filtering
+### Screenshot 12: Per-Teacher Consecutive Classes Flag Control & Verification
+*Interactive `Flag ON` / `Flag OFF` toggles inside the Teachers tab, Master Teachers Routine (`🚫 No Consec.` for Flag ON teachers vs `⚡ Same Course` back-to-back synergy for Flag OFF teachers), and an individual Flag ON teacher routine showing zero consecutive separate sessions across all 5 weekdays.*
+
+![Teachers Consecutive Classes Flag Toggle](screenshots/consec_01_teachers_flag_table.png)
+
+![Master Routine Consecutive Flag vs Same Course Synergy](screenshots/consec_03_master_routine_badges.png)
+
+![Individual Teacher Card Showing Zero Consecutive Classes](screenshots/consec_04_teacher_cards_comparison.png)
+
+---
+
+### Screenshot 13: Labs & Rooms Master Routine & Individual Teacher Filtering
 *Facility utilization matrix and individual faculty schedule card with Constraint 1 `Unavailable` markers and Constraint 2 `Same Course` indicators.*
 
 ![Labs and Rooms Master Routine](docs/images/labs_rooms_master_routine_1790890918333.png)
@@ -661,10 +686,10 @@ Suppose terms `1-1`, `2-1`, `2-2`, and `3-2` are actively ongoing. Term `4-1` fi
 | **H7** | Teacher Slot Flexibility & On-Leave (Constraint 1) | Hard | Start domain pruning + `lit == 0` in `unavailable` | [`routine/scheduler.py#L245-L248`](routine/scheduler.py#L245-L248) |
 | **H8** | Max 1 Theory Course per Batch per Teacher | Hard | Admission check (T1 & T2) + verifier | [`app/db_loader.py#L992-L1007`](app/db_loader.py#L992-L1007) |
 | **H9** | Conditional Group Lab Sync & Paired 0.75-cr Sync | Hard | `slot_var[a] == slot_var[b]` (supply, teacher & group-slot guarded) | [`routine/scheduler.py#L296-L374`](routine/scheduler.py#L296-L374) |
-| **H10** | Teacher No Consecutive Diff-Course (Constraint 2) | Hard | Positive cliques + `(2,3)` lab-theory / fixed override + block cut | [`routine/scheduler.py#L398-L509`](routine/scheduler.py#L398-L509) |
-| **H11** | Hierarchical Group/Sec/Course Slots & Target Rooms (Constraint 3) | Hard | Group $\to$ Sec $\to$ Course cascade + `slot_room_rules` | [`app/db_loader.py#L637-L724`](app/db_loader.py#L637-L724) |
-| **H12** | Teacher Max 2 Labs/Day (Not Students) | Hard | `sum(day_lab_starts) <= max_teacher_labs_per_day` | [`routine/scheduler.py#L511-L547`](routine/scheduler.py#L511-L547) |
-| **Pin** | Incremental / Freeze Mode Locks | Hard | `cells[key] == 1` | [`routine/scheduler.py#L376-L396`](routine/scheduler.py#L376-L396) |
-| **S1–S11** | Weighted Quality Objective (`cohort_gap`..`teacher_extra_lab_day`) | Soft | Lazy-built linear terms & bonuses (`_wants`) | [`routine/scheduler.py#L572-L838`](routine/scheduler.py#L572-L838) |
+| **H10** | Per-Teacher Flagged No Consecutive (Same & Diff Course) | Hard (Flag ON) | Deduplicated `AddAtMostOne` cliques + block cut (`no_consecutive_classes=True`) | [`routine/scheduler.py#L439-L512`](routine/scheduler.py#L439-L512) |
+| **H11** | Hierarchical Group/Sec/Course Slots & Target Rooms (Constraint 3) | Hard | Group $\to$ Sec $\to$ Course cascade + `slot_room_rules` | [`app/db_loader.py#L638-L725`](app/db_loader.py#L638-L725) |
+| **H12** | Teacher Max 2 Labs/Day (Not Students) | Hard | `sum(day_lab_starts) <= max_teacher_labs_per_day` | [`routine/scheduler.py#L514-L550`](routine/scheduler.py#L514-L550) |
+| **Pin** | Incremental / Freeze Mode Locks | Hard | `cells[key] == 1` | [`routine/scheduler.py#L379-L399`](routine/scheduler.py#L379-L399) |
+| **S1–S11** | Weighted Quality Objective (`S10` Flag OFF only) | Soft | Lazy-built linear terms & `S10` bonuses (`_wants`) | [`routine/scheduler.py#L575-L846`](routine/scheduler.py#L575-L846) |
 
 The **KUET CSE Routine Maker** unites exact CP-SAT constraint satisfaction, flexible Excel/CSV onboarding, customizable institutional time grids, granular room and lab-group control, pre-solve dynamic programming feasibility proofs, and zero-trust verification into an end-to-end production departmental scheduling suite.

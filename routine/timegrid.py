@@ -154,6 +154,37 @@ class TimeGrid:
             for offset in range(len(block) - size + 1):
                 yield block[offset : offset + size]
 
+    def adjacent_period_pairs(self, include_lunch: bool = False) -> list[tuple[int, int]]:
+        """Return adjacent period index pairs (p, p+1) treated as consecutive.
+
+        Long breaks (>= 30 minutes, e.g. Lunch & Prayer) split sessions so classes
+        before and after are not considered consecutive unless `include_lunch=True`.
+        Short breaks (< 30 minutes, e.g. 10-minute morning Snack break) still
+        bridge consecutive pairs cleanly.
+        """
+        break_after: dict[int, Break] = {}
+        for b in self.breaks:
+            if b.after_period in self._period_index:
+                break_after[self.period_index(b.after_period)] = b
+
+        pairs: list[tuple[int, int]] = []
+        for p in range(self.n_periods - 1):
+            br = break_after.get(p)
+            if br is None:
+                pairs.append((p, p + 1))
+                continue
+            dur = br.length_minutes or 0
+            if dur <= 0 and br.start and br.end:
+                try:
+                    dur = parse_time_minutes(br.end) - parse_time_minutes(br.start)
+                except Exception:
+                    dur = 0
+            # Short break (< 30m, e.g. 10m Snack break) keeps (p, p+1) adjacent;
+            # long break (>= 30m, e.g. 80m Lunch) only included if include_lunch=True.
+            if dur < 30 or include_lunch:
+                pairs.append((p, p + 1))
+        return pairs
+
     # ------------------------------------------------------------ constructors
 
     @classmethod

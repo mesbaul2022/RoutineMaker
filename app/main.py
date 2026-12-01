@@ -102,6 +102,7 @@ class TeacherBase(BaseModel):
     department: str = "CSE"
     status: str = "active"  # "active" or "on_leave"
     max_periods_per_day: int = Field(default=5, ge=1, le=9)
+    no_consecutive_classes: bool = False  # True = Flag ON (H10 strict, S10 disabled)
 
 
 class TeacherCreate(TeacherBase):
@@ -114,10 +115,15 @@ class TeacherUpdate(BaseModel):
     department: Optional[str] = None
     status: Optional[str] = None
     max_periods_per_day: Optional[int] = Field(default=None, ge=1, le=9)
+    no_consecutive_classes: Optional[bool] = None
 
 
 class TeacherStatusUpdate(BaseModel):
     status: str
+
+
+class TeacherConsecutiveFlagUpdate(BaseModel):
+    no_consecutive_classes: bool
 
 
 class TeacherAvailabilityRuleOut(BaseModel):
@@ -454,6 +460,7 @@ def _teacher_to_out(teacher: TeacherModel, db: Session, grid=None) -> TeacherOut
         department=teacher.department,
         status=teacher.status,
         max_periods_per_day=teacher.max_periods_per_day,
+        no_consecutive_classes=bool(getattr(teacher, "no_consecutive_classes", False)),
         unavailable_count=total_blocked,
         unavailable_summary=summary,
     )
@@ -530,6 +537,7 @@ def reset_time_grid(db: Session = Depends(get_db)):
 def list_teachers(
     department: Optional[str] = None,
     status: Optional[str] = None,
+    no_consecutive: Optional[bool] = None,
     search: Optional[str] = None,
     db: Session = Depends(get_db),
 ):
@@ -538,6 +546,8 @@ def list_teachers(
         query = query.filter(TeacherModel.department == department)
     if status:
         query = query.filter(TeacherModel.status == status)
+    if no_consecutive is not None:
+        query = query.filter(TeacherModel.no_consecutive_classes == bool(no_consecutive))
     if search:
         term = f"%{search.strip()}%"
         query = query.filter(
@@ -574,6 +584,7 @@ def create_teacher(payload: TeacherCreate, db: Session = Depends(get_db)):
         department=payload.department.strip().upper(),
         status=payload.status,
         max_periods_per_day=payload.max_periods_per_day,
+        no_consecutive_classes=bool(payload.no_consecutive_classes),
     )
     db.add(teacher)
     db.commit()
@@ -607,6 +618,8 @@ def update_teacher(teacher_id: str, payload: TeacherUpdate, db: Session = Depend
         teacher.status = payload.status
     if payload.max_periods_per_day is not None:
         teacher.max_periods_per_day = payload.max_periods_per_day
+    if payload.no_consecutive_classes is not None:
+        teacher.no_consecutive_classes = bool(payload.no_consecutive_classes)
 
     db.commit()
     db.refresh(teacher)
@@ -620,9 +633,23 @@ def set_teacher_status(teacher_id: str, payload: TeacherStatusUpdate, db: Sessio
         raise HTTPException(status_code=404, detail="Teacher not found")
 
     if payload.status not in ("active", "on_leave"):
-        raise HTTPException(status_code=400, detail="Status must be 'active' or 'on_leave'")
+        raise HTTPException(status_code=400, detail="Status must be 'on_leave' or 'active'")
 
     teacher.status = payload.status
+    db.commit()
+    db.refresh(teacher)
+    return _teacher_to_out(teacher, db)
+
+
+@app.patch("/api/teachers/{teacher_id}/consecutive-flag", response_model=TeacherOut)
+def set_teacher_consecutive_flag(
+    teacher_id: str, payload: TeacherConsecutiveFlagUpdate, db: Session = Depends(get_db)
+):
+    teacher = db.query(TeacherModel).filter_by(id=teacher_id).first()
+    if not teacher:
+        raise HTTPException(status_code=404, detail="Teacher not found")
+
+    teacher.no_consecutive_classes = bool(payload.no_consecutive_classes)
     db.commit()
     db.refresh(teacher)
     return _teacher_to_out(teacher, db)

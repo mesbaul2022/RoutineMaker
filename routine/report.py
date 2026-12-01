@@ -386,18 +386,19 @@ def _render_table(problem: Problem, cells) -> str:
 
                         is_consec = False
                         include_lunch = bool(problem.options.get("teacher_consecutive_include_lunch", False))
+                        adj_pairs_set = set(grid.adjacent_period_pairs(include_lunch=include_lunch))
                         if clean_curr_code and clean_curr_code not in ("CSE3200", "CSE4000", "UNAVAILABLE"):
-                            if p > 0 and (include_lunch or p != 6):
+                            if p > 0:
                                 prev_idx = p - 1
                                 while prev_idx >= 0 and cells[d][prev_idx] == "skip":
                                     prev_idx -= 1
                                 prev_cell = cells[d][prev_idx] if prev_idx >= 0 else None
-                                if isinstance(prev_cell, dict) and prev_cell.get("entries"):
+                                if prev_idx >= 0 and (p - 1, p) in adj_pairs_set and isinstance(prev_cell, dict) and prev_cell.get("entries"):
                                     prev_code = prev_cell["entries"][0]["code"].replace(" ", "").upper()
                                     if prev_code == clean_curr_code:
                                         is_consec = True
                             next_p = p + span
-                            if next_p < grid.n_periods and (include_lunch or next_p != 6):
+                            if next_p < grid.n_periods and (next_p - 1, next_p) in adj_pairs_set:
                                 next_cell = cells[d][next_p]
                                 if isinstance(next_cell, dict) and next_cell.get("entries"):
                                     next_code = next_cell["entries"][0]["code"].replace(" ", "").upper()
@@ -526,15 +527,22 @@ def _render_master_teachers_table(problem: Problem, solution: Solution, teachers
     head_r2.append("</tr>")
 
     # Body: 1 row per teacher
+    include_lunch = bool(problem.options.get("teacher_consecutive_include_lunch", False))
+    adj_pairs_set = set(grid.adjacent_period_pairs(include_lunch=include_lunch))
     body = []
     for sl, t in enumerate(teachers, start=1):
         dept_cls = f"badge-{t.department.lower()}"
+        no_consec_badge = (
+            " <span class='m-noconsec-badge' title='Flag ON: Strictly NO consecutive classes (same or different course)'>🚫 No Consec.</span>"
+            if getattr(t, "no_consecutive_classes", False)
+            else ""
+        )
         row = [
             f"<tr data-teacher-id='{html.escape(t.id)}' data-dept='{html.escape(t.department)}' data-name='{html.escape(t.name.lower())}'>",
             f"<td class='m-td-sl'>{sl}</td>",
             f"<td class='m-td-teacher'>"
             f"<div class='m-tname'>{html.escape(t.name)}</div>"
-            f"<div class='m-tmeta'><span class='m-tcode'>{html.escape(t.short)}</span> <span class='badge {dept_cls}'>{html.escape(t.department)}</span></div>"
+            f"<div class='m-tmeta'><span class='m-tcode'>{html.escape(t.short)}</span> <span class='badge {dept_cls}'>{html.escape(t.department)}</span>{no_consec_badge}</div>"
             f"</td>",
         ]
 
@@ -570,17 +578,16 @@ def _render_master_teachers_table(problem: Problem, solution: Solution, teachers
 
                     clean_curr_code = cell["code"].replace(" ", "").upper()
                     is_consec = False
-                    include_lunch = bool(problem.options.get("teacher_consecutive_include_lunch", False))
                     if clean_curr_code and clean_curr_code not in ("CSE3200", "CSE4000", "UNAVAILABLE"):
-                        if p > 0 and (include_lunch or p != 6):
+                        if p > 0:
                             prev_idx = p - 1
                             while prev_idx >= 0 and t_grids[t.id][d][prev_idx] == "skip":
                                 prev_idx -= 1
                             prev_cell = t_grids[t.id][d][prev_idx] if prev_idx >= 0 else None
-                            if isinstance(prev_cell, dict) and prev_cell.get("code", "").replace(" ", "").upper() == clean_curr_code:
+                            if prev_idx >= 0 and (p - 1, p) in adj_pairs_set and isinstance(prev_cell, dict) and prev_cell.get("code", "").replace(" ", "").upper() == clean_curr_code:
                                 is_consec = True
                         next_p = p + span
-                        if next_p < grid.n_periods and (include_lunch or next_p != 6):
+                        if next_p < grid.n_periods and (next_p - 1, next_p) in adj_pairs_set:
                             next_cell = t_grids[t.id][d][next_p]
                             if isinstance(next_cell, dict) and next_cell.get("code", "").replace(" ", "").upper() == clean_curr_code:
                                 is_consec = True
@@ -1423,6 +1430,18 @@ td.m-unavailable {{
   color: #047857;
   border: 1px solid #A7F3D0;
   margin-top: 0.2rem;
+  white-space: nowrap;
+}}
+
+.m-noconsec-badge {{
+  display: inline-block;
+  font-size: 0.62rem;
+  font-weight: 700;
+  padding: 0.1rem 0.35rem;
+  border-radius: 4px;
+  background: #FEF2F2;
+  color: #B91C1C;
+  border: 1px solid #FECACA;
   white-space: nowrap;
 }}
 
@@ -2953,6 +2972,7 @@ def write_html(
               <h3>{html.escape(t.name)}</h3>
               <span class='badge' style='background: #E2E8F0; color: #1E293B; font-weight: 700;'>{html.escape(t.short)}</span>
               <span class='badge {dept_cls}'>{html.escape(t.department)}</span>
+              {("<span class='badge' style='background:#FEF2F2; color:#B91C1C; border:1px solid #FECACA; font-weight:700;' title='No Consecutive Classes Rule ON (both same and diff courses prohibited)'>🚫 No Consecutive Classes</span>" if getattr(t, "no_consecutive_classes", False) else "<span class='badge' style='background:#ECFDF5; color:#047857; border:1px solid #A7F3D0;' title='Flexible: Consecutive classes allowed; prefers same-course back-to-back'>⚡ Flexible (Prefer Same Course)</span>")}
             </div>
             <div class='teacher-card-load'>
               Weekly Load: <b>{load}</b> periods/week · {events_count} meetings{lab_info}

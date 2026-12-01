@@ -104,6 +104,12 @@ TEACHER_COLUMNS = [
         "desc": "Daily maximum class periods (1 to 9). Institutional default: 5 (or 8 for senior teachers).",
         "sample": "5",
     },
+    {
+        "key": "no_consecutive_classes",
+        "header": "No Consecutive Classes",
+        "desc": "'Yes'/'ON' forbids ALL consecutive classes (both same and diff course, S10 disabled). 'No'/'OFF' allows both and prefers same-course back-to-back. Default: No.",
+        "sample": "No",
+    },
 ]
 
 COURSE_COLUMNS = [
@@ -339,24 +345,25 @@ def generate_excel_template(entity: str) -> bytes:
         ws.title = "Teachers"
         headers = [c["header"] for c in TEACHER_COLUMNS]
         sample_rows = [
-            ["Dr. M. M. A. Hashem", "MMA", "CSE", "Active", 8],
-            ["Dr. Md. Abdul Awal", "AAW", "CSE", "Active", 8],
-            ["Ms. Dola Das", "DD", "CSE", "Active", 5],
-            ["Dr. Md. Dulal Hossain", "DH", "MATH", "Active", 5],
-            ["Mr. Md. Sohag Hossain", "SH", "PHY", "Active", 5],
+            ["Dr. M. M. A. Hashem", "MMA", "CSE", "Active", 8, "Yes"],
+            ["Dr. Md. Abdul Awal", "AAW", "CSE", "Active", 8, "No"],
+            ["Ms. Dola Das", "DD", "CSE", "Active", 5, "No"],
+            ["Dr. Md. Dulal Hossain", "DH", "MATH", "Active", 5, "No"],
+            ["Mr. Md. Sohag Hossain", "SH", "PHY", "Active", 5, "No"],
         ]
         _style_excel_sheet(ws, headers, sample_rows, TEACHER_COLUMNS)
         _add_instruction_sheet(
             wb,
             "Teachers",
             [
-                {**c, "allowed": "CSE, ECE, EEE, ME, MATH, PHY, HUM, CHEM" if c["key"] == "department" else ("Active, On Leave" if c["key"] == "status" else ("1 to 9" if c["key"] == "max_periods_per_day" else "Unique code"))}
+                {**c, "allowed": "CSE, ECE, EEE, ME, MATH, PHY, HUM, CHEM" if c["key"] == "department" else ("Active, On Leave" if c["key"] == "status" else ("1 to 9" if c["key"] == "max_periods_per_day" else ("Yes/ON or No/OFF" if c["key"] == "no_consecutive_classes" else "Unique code")))}
                 for c in TEACHER_COLUMNS
             ],
             [
                 "Short Code must be unique for each teacher. It is displayed on the printed master routine and batch schedules.",
                 "If an existing Short Code is found, the system will update that teacher's profile (upsert).",
                 "Teachers marked 'On Leave' will have all timetable slots automatically blocked.",
+                "No Consecutive Classes: 'Yes'/'ON' prevents back-to-back separate classes (both same and different courses); 'No'/'OFF' allows both while preferring same-course pairs.",
             ],
         )
 
@@ -443,11 +450,11 @@ def generate_excel_template(entity: str) -> bytes:
         # Add Teachers sheet
         ws_t = wb.create_sheet(title="Teachers")
         _style_excel_sheet(ws_t, [c["header"] for c in TEACHER_COLUMNS], [
-            ["Dr. M. M. A. Hashem", "MMA", "CSE", "Active", 8],
-            ["Dr. Md. Abdul Awal", "AAW", "CSE", "Active", 8],
-            ["Ms. Dola Das", "DD", "CSE", "Active", 5],
-            ["Dr. Md. Dulal Hossain", "DH", "MATH", "Active", 5],
-            ["Mr. Md. Sohag Hossain", "SH", "PHY", "Active", 5],
+            ["Dr. M. M. A. Hashem", "MMA", "CSE", "Active", 8, "Yes"],
+            ["Dr. Md. Abdul Awal", "AAW", "CSE", "Active", 8, "No"],
+            ["Ms. Dola Das", "DD", "CSE", "Active", 5, "No"],
+            ["Dr. Md. Dulal Hossain", "DH", "MATH", "Active", 5, "No"],
+            ["Mr. Md. Sohag Hossain", "SH", "PHY", "Active", 5, "No"],
         ], TEACHER_COLUMNS)
 
         # Add Courses sheet
@@ -492,7 +499,8 @@ def export_teachers(db: Session, fmt: str = "xlsx") -> Tuple[bytes, str, str]:
         writer = csv.writer(output)
         writer.writerow([c["header"] for c in TEACHER_COLUMNS])
         for t in teachers:
-            writer.writerow([t.full_name, t.short_code, t.department, t.status.replace("_", " ").title(), t.max_periods_per_day])
+            no_consec_lbl = "Yes" if getattr(t, "no_consecutive_classes", False) else "No"
+            writer.writerow([t.full_name, t.short_code, t.department, t.status.replace("_", " ").title(), t.max_periods_per_day, no_consec_lbl])
         return output.getvalue().encode("utf-8-sig"), "text/csv; charset=utf-8", "teachers_export.csv"
 
     # Excel format
@@ -501,7 +509,7 @@ def export_teachers(db: Session, fmt: str = "xlsx") -> Tuple[bytes, str, str]:
     ws.title = "Teachers"
     headers = [c["header"] for c in TEACHER_COLUMNS]
     rows = [
-        [t.full_name, t.short_code, t.department, t.status.replace("_", " ").title(), t.max_periods_per_day]
+        [t.full_name, t.short_code, t.department, t.status.replace("_", " ").title(), t.max_periods_per_day, "Yes" if getattr(t, "no_consecutive_classes", False) else "No"]
         for t in teachers
     ]
     _style_excel_sheet(ws, headers, rows, TEACHER_COLUMNS)
@@ -597,7 +605,7 @@ def export_all_in_one(db: Session) -> Tuple[bytes, str, str]:
     ws_t.title = "Teachers"
     teachers = db.query(TeacherModel).order_by(TeacherModel.department, TeacherModel.short_code).all()
     t_rows = [
-        [t.full_name, t.short_code, t.department, t.status.replace("_", " ").title(), t.max_periods_per_day]
+        [t.full_name, t.short_code, t.department, t.status.replace("_", " ").title(), t.max_periods_per_day, "Yes" if getattr(t, "no_consecutive_classes", False) else "No"]
         for t in teachers
     ]
     _style_excel_sheet(ws_t, [c["header"] for c in TEACHER_COLUMNS], t_rows, TEACHER_COLUMNS)
@@ -763,6 +771,15 @@ def import_teachers_data(file_bytes: bytes, filename: str, db: Session) -> Dict[
         except (ValueError, TypeError):
             max_periods = 5
 
+        no_consec_raw = (
+            r.get("no_consecutive_classes")
+            or r.get("no_consecutive")
+            or r.get("strict_no_consecutive")
+            or ""
+        ).strip().lower()
+        has_no_consec_val = no_consec_raw != ""
+        no_consecutive_flag = no_consec_raw in ("1", "yes", "y", "true", "on", "strict")
+
         # Check existing teacher
         teacher = existing_by_code.get(short_code)
         if not teacher:
@@ -777,6 +794,8 @@ def import_teachers_data(file_bytes: bytes, filename: str, db: Session) -> Dict[
             teacher.department = dept
             teacher.status = status
             teacher.max_periods_per_day = max_periods
+            if has_no_consec_val:
+                teacher.no_consecutive_classes = no_consecutive_flag
             updated += 1
         else:
             # Create new
@@ -791,6 +810,7 @@ def import_teachers_data(file_bytes: bytes, filename: str, db: Session) -> Dict[
                 department=dept,
                 status=status,
                 max_periods_per_day=max_periods,
+                no_consecutive_classes=no_consecutive_flag,
             )
             db.add(new_teacher)
             existing_by_id[tid] = new_teacher

@@ -18,6 +18,7 @@ class Teacher:
     unavailable: set[int] = field(default_factory=set)  # flat slot indices
     max_periods_per_day: int = 4
     department: str = "CSE"
+    no_consecutive_classes: bool = False  # H10 Flag: True = strictly no consecutive classes (same or diff course)
 
     def is_free(self, slots: list[int]) -> bool:
         return all(s not in self.unavailable for s in slots)

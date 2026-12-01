@@ -1,7 +1,7 @@
 """Database setup and SQLAlchemy models for Routine Maker."""
 
 from pathlib import Path
-from sqlalchemy import Column, Float, ForeignKey, Integer, String, create_engine
+from sqlalchemy import Boolean, Column, Float, ForeignKey, Integer, String, create_engine
 from sqlalchemy.orm import Session, declarative_base, relationship, sessionmaker
 
 DB_PATH = Path(__file__).resolve().parents[1] / "routine.db"
@@ -24,6 +24,7 @@ class Teacher(Base):
     department = Column(String, nullable=False, default="CSE")
     status = Column(String, nullable=False, default="active")  # "active" or "on_leave"
     max_periods_per_day = Column(Integer, nullable=False, default=5)
+    no_consecutive_classes = Column(Boolean, nullable=False, default=False)  # True = strictly no consecutive classes (H10 only, S10 disabled)
 
     assignments = relationship("Assignment", back_populates="teacher", cascade="all, delete-orphan")
     unavailable = relationship("TeacherUnavailable", back_populates="teacher", cascade="all, delete-orphan")
@@ -144,6 +145,12 @@ def _migrate_schema():
 
         # App settings table
         cur.execute("CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+
+        # 0. Teachers table migration: add no_consecutive_classes flag
+        cur.execute("PRAGMA table_info(teachers)")
+        teacher_cols = {row[1] for row in cur.fetchall()}
+        if "no_consecutive_classes" not in teacher_cols:
+            cur.execute("ALTER TABLE teachers ADD COLUMN no_consecutive_classes INTEGER NOT NULL DEFAULT 0")
 
         # 1. Batches table migration: add status column
         cur.execute("PRAGMA table_info(batches)")

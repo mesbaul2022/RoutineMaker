@@ -113,6 +113,7 @@ def _make_teacher(t: dict, grid: TimeGrid) -> Teacher:
         unavailable=blocked,
         max_periods_per_day=t.get("max_periods_per_day", 4),
         department=t.get("department", "CSE"),
+        no_consecutive_classes=bool(t.get("no_consecutive_classes", False)),
     )
 
 

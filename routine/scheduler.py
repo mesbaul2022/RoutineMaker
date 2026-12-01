@@ -73,6 +73,9 @@ class RoutineScheduler:
         self.cover_room: dict[int, dict[tuple[str, int], list]] = {}
         self.unsynced_courses: list[str] = []
         self.slot_var: dict[int, cp_model.IntVar] = {}
+        self.teacher_course_lits: dict[tuple[str, str], dict[int, list]] = defaultdict(lambda: defaultdict(list))
+        self.teacher_course_sec_lits: dict[tuple[str, str, str], dict[int, list]] = defaultdict(lambda: defaultdict(list))
+        self._teacher_lits_indexed = False
         self.penalty_terms: dict[str, list] = {}
         self.bonus_terms: dict[str, list] = {}
 
@@ -395,17 +398,13 @@ class RoutineScheduler:
                     )
             self.model.Add(cells[key] == 1)
 
-    def _c_teacher_diff_course_consecutive(self) -> None:
-        """H10 (Constraint 2): For any teacher, forbid two consecutive classes for different courses.
-
-        A teacher must not have two consecutive classes for different courses on the same day.
-        Adjacent period pairs considered within continuous school hours:
-        - Within Block 1: (P1, P2), (P2, P3)
-        - Across Break 1: (P3, P4) (10-minute break between morning blocks)
-        - Within Block 2: (P4, P5), (P5, P6)
-        - Within Block 3: (P7, P8), (P8, P9)
-        Optionally across lunch (P6, P7) if teacher_consecutive_include_lunch option is set.
-        """
+    def _index_teacher_course_lits(self) -> tuple[
+        dict[str, list[Event]],
+        dict[str, dict[int, list]],
+        dict[str, dict[int, list]],
+        dict[str, dict[int, list]],
+    ]:
+        """Build O(1) lookup tables mapping (teacher, slot/course/section) -> placement literals."""
         teacher_events: dict[str, list[Event]] = defaultdict(list)
         for ev in self.p.events:
             clean_c = ev.course.code.replace(" ", "").upper()
@@ -414,70 +413,83 @@ class RoutineScheduler:
             for tid in ev.teacher_ids:
                 teacher_events[tid].append(ev)
 
-        self.teacher_course_lits: dict[tuple[str, str], dict[int, list]] = defaultdict(lambda: defaultdict(list))
-        self.teacher_course_sec_lits: dict[tuple[str, str, str], dict[int, list]] = defaultdict(lambda: defaultdict(list))
+        self.teacher_course_lits = defaultdict(lambda: defaultdict(list))
+        self.teacher_course_sec_lits = defaultdict(lambda: defaultdict(list))
+        all_lits_by_t_slot: dict[str, dict[int, list]] = defaultdict(lambda: defaultdict(list))
         th_lits_by_t_slot: dict[str, dict[int, list]] = defaultdict(lambda: defaultdict(list))
         lab_lits_by_t_start: dict[str, dict[int, list]] = defaultdict(lambda: defaultdict(list))
 
-        var_to_ev: dict[Any, Event] = {}
         for tid, evs in teacher_events.items():
             for ev in evs:
                 clean_c = ev.course.code.replace(" ", "").upper()
                 sec = ev.section
-                for (rid, s), var in self.x[ev.eid].items():
-                    var_to_ev[var] = ev
+                for (_, s), var in self.x[ev.eid].items():
                     if not ev.is_lab and ev.length == 1:
                         th_lits_by_t_slot[tid][s].append(var)
                     elif ev.is_lab and ev.length == self.grid.lab_periods:
                         lab_lits_by_t_start[tid][s].append(var)
                     for t in range(s, s + ev.length):
+                        all_lits_by_t_slot[tid][t].append(var)
                         self.teacher_course_lits[(tid, clean_c)][t].append(var)
                         self.teacher_course_sec_lits[(tid, clean_c, sec)][t].append(var)
 
-        adjacent_pairs = [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (6, 7), (7, 8)]
-        if self.opt.get("teacher_consecutive_include_lunch", False):
-            adjacent_pairs.append((5, 6))
+        self._teacher_lits_indexed = True
+        return teacher_events, all_lits_by_t_slot, th_lits_by_t_slot, lab_lits_by_t_start
+
+    def _c_teacher_diff_course_consecutive(self) -> None:
+        """H10 (Per-Teacher Flagged No-Consecutive Rule):
+        - If teacher.no_consecutive_classes is True (Flag ON): strictly prohibit ANY two
+          separate classes (both same course and different courses, eid1 != eid2) on
+          adjacent periods across adjacent_pairs (ignoring single multi-period lab continuity).
+        - If teacher.no_consecutive_classes is False (Flag OFF): flexible — consecutive
+          classes of both same course and different courses are permitted, while S10
+          softly maximizes same-course back-to-back sections when feasible.
+        """
+        teacher_events, all_lits_by_t_slot, th_lits_by_t_slot, lab_lits_by_t_start = (
+            self._index_teacher_course_lits()
+        )
+
+        include_lunch = bool(self.opt.get("teacher_consecutive_include_lunch", False))
+        adjacent_pairs = self.grid.adjacent_period_pairs(include_lunch=include_lunch)
+        adj_set = set(adjacent_pairs)
 
         for tid, evs in teacher_events.items():
-            courses = sorted({ev.course.code.replace(" ", "").upper() for ev in evs})
-            if len(courses) > 1:
+            t_obj = self.p.teachers.get(tid)
+            if not (t_obj and t_obj.no_consecutive_classes):
+                # Flag OFF ("other teachers"): allowed consecutive classes of both same and different courses.
+                continue
+
+            if len(evs) > 1:
                 for d in range(self.grid.n_days):
                     for (p1, p2) in adjacent_pairs:
                         t1 = d * self.grid.n_periods + p1
                         t2 = d * self.grid.n_periods + p2
+                        l1 = all_lits_by_t_slot[tid][t1]
+                        l2 = all_lits_by_t_slot[tid][t2]
+                        if not (l1 and l2):
+                            continue
+                        # Deduplicate by variable index so a single continuous lab covering
+                        # both t1 and t2 counts as 1 literal (allowed), while any two distinct
+                        # events occupying t1 and t2 are mutually exclusive (<= 1).
+                        seen_idx: set[int] = set()
+                        clique: list = []
+                        for v in l1:
+                            vi = v.Index()
+                            if vi not in seen_idx:
+                                seen_idx.add(vi)
+                                clique.append(v)
+                        for v in l2:
+                            vi = v.Index()
+                            if vi not in seen_idx:
+                                seen_idx.add(vi)
+                                clique.append(v)
+                        if len(clique) > 1:
+                            self.model.AddAtMostOne(clique)
 
-                        # Positive-literal cliques eliminate +b2/-u2 cancellation so CP-SAT
-                        # propagates H10 conflicts and clique structure directly.
-                        for c in courses:
-                            l1 = self.teacher_course_lits[(tid, c)][t1]
-                            if not l1:
-                                continue
-                            for c2 in courses:
-                                if c2 == c:
-                                    continue
-                                for v1 in l1:
-                                    ev1 = var_to_ev.get(v1)
-                                    is_lab1 = ev1.is_lab if ev1 else False
-                                    fixed1 = bool(ev1 and ev1.allowed_slots)
-                                    for v2 in self.teacher_course_lits[(tid, c2)][t2]:
-                                        ev2 = var_to_ev.get(v2)
-                                        is_lab2 = ev2.is_lab if ev2 else False
-                                        fixed2 = bool(ev2 and ev2.allowed_slots)
-                                        # Across Break 1 (P3 -> P4, pair (2, 3)):
-                                        # Standard university schedules allow a 3-period lab session in Block 1
-                                        # to be followed by a theory class in Block 2 (or vice versa),
-                                        # and explicit user slot rules (Constraint 3) always override H10.
-                                        if (p1, p2) == (2, 3):
-                                            if (is_lab1 != is_lab2) or (fixed1 and fixed2):
-                                                continue
-                                        elif fixed1 and fixed2:
-                                            continue
-                                        self.model.AddAtMostOne([v1, v2])
-
-            # Sound implied block-capacity cut (H2 + H4 + H10):
-            # Inside a 3-period academic block, if no single course has >= 3 distinct
-            # non-lab (batch, section, group) meetings capable of landing in that block,
-            # at most 2 theory periods can sit in the block (and 0 if a 3-period lab runs there).
+            # Sound implied block-capacity cut for Flag ON teachers:
+            # Inside a contiguous adjacent block of size k (e.g. [P1, P2, P3]),
+            # at most ceil(k/2) non-adjacent 1-period classes (e.g. 2 for k=3: P1 & P3)
+            # OR 1 multi-period lab block can occupy the block.
             th_evs = [ev for ev in evs if not ev.is_lab]
             lab_evs = [ev for ev in evs if ev.is_lab]
             if (
@@ -485,28 +497,19 @@ class RoutineScheduler:
                 and all(ev.length == 1 for ev in th_evs)
                 and all(ev.length == self.grid.lab_periods for ev in lab_evs)
             ):
-                th_by_c: dict[str, list[Event]] = defaultdict(list)
-                for ev in th_evs:
-                    th_by_c[ev.course.code.replace(" ", "").upper()].append(ev)
-
                 for blk in self.grid.blocks:
                     if len(blk) < 3:
                         continue
+                    if not all((blk[i], blk[i + 1]) in adj_set for i in range(len(blk) - 1)):
+                        continue
+                    max_indep = (len(blk) + 1) // 2
                     for d in range(self.grid.n_days):
                         base = d * self.grid.n_periods
                         blk_slots = [base + per for per in blk]
-                        max_cohorts = 0
-                        for cevs in th_by_c.values():
-                            cohs = set()
-                            for ev in cevs:
-                                if any(s in self.cover[ev.eid] for s in blk_slots):
-                                    cohs.add((ev.batch_id, ev.section, ev.group))
-                            max_cohorts = max(max_cohorts, len(cohs))
-                        if max_cohorts < len(blk):
-                            tb = [var for s in blk_slots for var in th_lits_by_t_slot[tid][s]]
-                            lb = list(lab_lits_by_t_start[tid][blk_slots[0]])
-                            if tb or lb:
-                                self.model.Add(sum(tb) + (len(blk) - 1) * sum(lb) <= len(blk) - 1)
+                        tb = [var for s in blk_slots for var in th_lits_by_t_slot[tid][s]]
+                        lb = list(lab_lits_by_t_start[tid][blk_slots[0]])
+                        if tb or lb:
+                            self.model.Add(sum(tb) + max_indep * sum(lb) <= max_indep)
 
     def _c_teacher_max_labs_per_day(self) -> None:
         """H12: Assign at most `max_teacher_labs_per_day` (default 2) lab sessions per day per teacher.
@@ -731,12 +734,13 @@ class RoutineScheduler:
                                 pass
         self.penalty_terms["lab_room_priority"] = lab_room_terms
 
-        # S10 (Constraint 2): Prioritize consecutive two classes for the exact same course
+        # S10: Prioritize consecutive classes for the exact same course (only for Flag OFF / flexible teachers)
         same_consec_vars = []
         if self._wants("same_course_consecutive"):
-            adjacent_pairs = [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (6, 7), (7, 8)]
-            if self.opt.get("teacher_consecutive_include_lunch", False):
-                adjacent_pairs.append((5, 6))
+            if not self._teacher_lits_indexed:
+                self._index_teacher_course_lits()
+            include_lunch = bool(self.opt.get("teacher_consecutive_include_lunch", False))
+            adjacent_pairs = self.grid.adjacent_period_pairs(include_lunch=include_lunch)
 
             teacher_events = defaultdict(list)
             for ev in self.p.events:
@@ -744,6 +748,10 @@ class RoutineScheduler:
                     teacher_events[tid].append(ev)
 
             for tid, evs in teacher_events.items():
+                t_obj = self.p.teachers.get(tid)
+                if t_obj and t_obj.no_consecutive_classes:
+                    # S10 is NOT applicable for teachers with No Consecutive Classes Flag ON
+                    continue
                 courses_map = defaultdict(lambda: defaultdict(list))
                 for ev in evs:
                     clean_c = ev.course.code.replace(" ", "").upper()
@@ -1050,12 +1058,32 @@ def diagnose_infeasibility(
     for tid, evs in sorted(t_evs.items(), key=lambda x: -sum(e.length for e in x[1])):
         load = sum(e.length for e in evs)
         n_labs = sum(1 for e in evs if e.is_lab)
-        has_unavail = tid in problem.teachers and bool(problem.teachers[tid].unavailable)
-        if load < 20 and n_labs <= (max_labs_day or 2) and not has_unavail:
+        t_obj = problem.teachers.get(tid)
+        has_unavail = bool(t_obj and t_obj.unavailable)
+        is_no_consec = bool(t_obj and t_obj.no_consecutive_classes)
+        if load < 20 and n_labs <= (max_labs_day or 2) and not has_unavail and not is_no_consec:
             continue
+        # Isolate only `tid`'s H10 flag & constraints so co-teachers' flags do not falsely blame `tid`.
+        from .models import Teacher as ModelTeacher
+        sub_teachers = {
+            k: (
+                v
+                if k == tid
+                else ModelTeacher(
+                    id=v.id,
+                    name=v.name,
+                    short=v.short,
+                    unavailable=set(v.unavailable),
+                    max_periods_per_day=v.max_periods_per_day,
+                    department=v.department,
+                    no_consecutive_classes=False,
+                )
+            )
+            for k, v in problem.teachers.items()
+        }
         sub_p = Problem(
             grid=problem.grid,
-            teachers={k: v for k, v in problem.teachers.items()},
+            teachers=sub_teachers,
             rooms=problem.rooms,
             batches=problem.batches,
             courses=problem.courses,
@@ -1086,9 +1114,9 @@ def diagnose_infeasibility(
         )
     if h10_culprits:
         findings.append(
-            "Constraint 2 (H10: No consecutive different-course classes) cannot be satisfied "
+            "Constraint H10 (No Consecutive Classes — neither same nor different course — for flagged teachers) cannot be satisfied "
             f"with the current weekly workload/availability for: {', '.join(h10_culprits)}. "
-            "Reduce theory/lab overlap or adjust unavailable/course slots for these faculty members."
+            "Reduce teaching overlap, adjust unavailable/course slots, or turn OFF the No-Consecutive flag for these faculty members."
         )
     if combined_culprits:
         findings.append(
@@ -1098,10 +1126,10 @@ def diagnose_infeasibility(
     if findings:
         return findings
 
-    # 3. Check Constraint 2 (H10: no different-course consecutive classes) system-wide
+    # 3. Check H10 (No consecutive classes for flagged teachers) system-wide
     if _quick_phase1_ok(problem, freeze=freeze, skip_h10=True, seconds=8.0):
         findings.append(
-            "Hard Constraint H10 (no consecutive different-course classes for teachers) is "
+            "Hard Constraint H10 (No Consecutive Classes rule for flagged teachers) is "
             "over-constrained in combination with room/slot/teacher interactions across active batches."
         )
 

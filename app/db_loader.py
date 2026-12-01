@@ -278,6 +278,7 @@ def load_problem_from_db(db: Session, options_override: Optional[dict] = None) -
             unavailable=blocked,
             max_periods_per_day=t.max_periods_per_day,
             department=t.department or "CSE",
+            no_consecutive_classes=bool(getattr(t, "no_consecutive_classes", False)),
         )
 
     # 4. Courses & Assignments (Only active batches, strictly in CURRICULUM_ORDER)
@@ -753,7 +754,7 @@ def _max_teacher_capacity_under_h4_h10(
 ) -> tuple[int, bool]:
     """Compute provably sound maximum weekly periods teacher `tid` can teach
     under H2 (single place), H4 (same course-section distinct days), H10
-    (no consecutive different-course classes), Constraint 1 (unavailability),
+    (no consecutive separate classes when Flag ON), Constraint 1 (unavailability),
     and Constraint 3 (course slot rules).
 
     Returns (exact_max_periods, lab_blocks_feasible).
@@ -765,10 +766,12 @@ def _max_teacher_capacity_under_h4_h10(
     lab_evs = [ev for ev in evs if ev.is_lab]
     th_evs = [ev for ev in evs if not ev.is_lab]
     n_labs = len(lab_evs)
+    t_obj = problem.teachers.get(tid)
+    enforce_no_consec = bool(t_obj and t_obj.no_consecutive_classes)
 
     # Guard for non-standard multi-period structures
     if any(ev.length != grid.lab_periods for ev in lab_evs) or any(ev.length != 1 for ev in th_evs):
-        return problem.teachers[tid].max_periods_per_day * grid.n_days, True
+        return (t_obj.max_periods_per_day if t_obj else 5) * grid.n_days, True
 
     # 1. Check bipartite matching of lab events to distinct feasible blocks
     lab_adj: list[list[int]] = []
@@ -781,11 +784,8 @@ def _max_teacher_capacity_under_h4_h10(
     if not lab_blocks_feasible:
         return 0, False
 
-    adjacent_pairs = [(0, 1), (1, 2), (3, 4), (4, 5), (6, 7), (7, 8)]
-    if problem.options.get("teacher_consecutive_include_snack", False):
-        adjacent_pairs.append((2, 3))
-    if problem.options.get("teacher_consecutive_include_lunch", False):
-        adjacent_pairs.append((5, 6))
+    include_lunch = bool(problem.options.get("teacher_consecutive_include_lunch", False))
+    adjacent_pairs = grid.adjacent_period_pairs(include_lunch=include_lunch)
 
     adj_map: dict[int, set[int]] = defaultdict(set)
     for a, b in adjacent_pairs:
@@ -813,19 +813,14 @@ def _max_teacher_capacity_under_h4_h10(
             lab_ok.append(bool(cs))
             lab_courses.append(cs)
 
-        th_courses_at: list[set[str]] = []
-        th_cohorts_at: list[dict[str, set[tuple]]] = []
+        th_cohorts_all_at: list[set[tuple]] = []
         for per in range(grid.n_periods):
             s = base + per
-            cs: set[str] = set()
-            coh: dict[str, set[tuple]] = defaultdict(set)
-            for c_code, cevs in th_by_course.items():
-                for ev in cevs:
-                    if s in feasible_starts_map[ev.eid]:
-                        cs.add(c_code)
-                        coh[c_code].add((ev.batch_id, ev.section, ev.group))
-            th_courses_at.append(cs)
-            th_cohorts_at.append(coh)
+            all_coh: set[tuple] = set()
+            for ev in th_evs:
+                if s in feasible_starts_map[ev.eid]:
+                    all_coh.add((ev.course.code.replace(" ", "").upper(), ev.batch_id, ev.section, ev.group))
+            th_cohorts_all_at.append(all_coh)
 
         best_k = [-1] * (len(blocks) + 1)
         for lmask in range(1 << len(blocks)):
@@ -839,63 +834,61 @@ def _max_teacher_capacity_under_h4_h10(
                 if (lmask >> bi) & 1:
                     used_by_lab.update(blocks[bi])
 
-            free_periods = [
-                per for per in range(grid.n_periods) if per not in used_by_lab and th_courses_at[per]
-            ]
+            if enforce_no_consec:
+                # For Flag ON: free theory period cannot sit adjacent to any lab slot
+                forbidden_by_lab = {v for ls in used_by_lab for v in adj_map[ls]}
+                free_periods = [
+                    per
+                    for per in range(grid.n_periods)
+                    if per not in used_by_lab and per not in forbidden_by_lab and th_cohorts_all_at[per]
+                ]
+            else:
+                free_periods = [
+                    per for per in range(grid.n_periods) if per not in used_by_lab and th_cohorts_all_at[per]
+                ]
 
             best_th = 0
             nf = len(free_periods)
-            for tmask in range(1, 1 << nf):
-                cnt = bin(tmask).count("1")
-                if cnt <= best_th:
-                    continue
-                chosen = {free_periods[i] for i in range(nf) if (tmask >> i) & 1}
-                active = chosen | used_by_lab
-                visited: set[int] = set()
-                valid = True
-                for start_p in chosen:
-                    if start_p in visited:
+            if not enforce_no_consec:
+                # Flag OFF: no H10 adjacent ban; bounded only by distinct H4 cohorts fit on free_periods
+                if nf > 0:
+                    cohort_list = sorted({coh for per in free_periods for coh in th_cohorts_all_at[per]})
+                    coh_idx = {c: i for i, c in enumerate(cohort_list)}
+                    adj_p = [[coh_idx[c] for c in th_cohorts_all_at[per]] for per in free_periods]
+                    # Greedy/exact count of matchable periods <= min(nf, len(cohort_list))
+                    best_th = min(nf, len(cohort_list))
+                    # Tighten using actual maximum bipartite matching
+                    match_c: dict[int, int] = {}
+                    def _dfs_m(pu: int, seen: set[int]) -> bool:
+                        for cv in adj_p[pu]:
+                            if cv in seen:
+                                continue
+                            seen.add(cv)
+                            if cv not in match_c or _dfs_m(match_c[cv], seen):
+                                match_c[cv] = pu
+                                return True
+                        return False
+                    matched = sum(1 for pu in range(nf) if _dfs_m(pu, set()))
+                    best_th = matched
+            else:
+                # Flag ON: strict no consecutive separate classes (both same and different course).
+                # Every chosen pair (u, v) must satisfy u not adjacent to v, and chosen slots
+                # must match distinct H4 cohorts.
+                cohort_list = sorted({coh for per in free_periods for coh in th_cohorts_all_at[per]})
+                coh_idx = {c: i for i, c in enumerate(cohort_list)}
+                for tmask in range(1, 1 << nf):
+                    cnt = bin(tmask).count("1")
+                    if cnt <= best_th or cnt > len(cohort_list):
                         continue
-                    comp: list[int] = []
-                    q = [start_p]
-                    visited.add(start_p)
-                    while q:
-                        u = q.pop()
-                        comp.append(u)
-                        for v in adj_map[u]:
-                            if v in active and v not in visited:
-                                visited.add(v)
-                                q.append(v)
-
-                    th_in_comp = [x for x in comp if x in chosen]
-                    touched_bis = {
-                        bi
-                        for bi in range(len(blocks))
-                        if ((lmask >> bi) & 1) and any(x in blocks[bi] for x in comp)
-                    }
-                    cand_courses = set(th_courses_at[th_in_comp[0]])
-                    for x in th_in_comp[1:]:
-                        cand_courses &= th_courses_at[x]
-                    for bi in touched_bis:
-                        cand_courses &= lab_courses[bi]
-                    if not cand_courses:
-                        valid = False
-                        break
-
-                    ok_h4 = False
-                    for c_code in cand_courses:
-                        avail_cohorts: set[tuple] = set()
-                        for x in th_in_comp:
-                            avail_cohorts |= th_cohorts_at[x][c_code]
-                        if len(avail_cohorts) >= len(th_in_comp):
-                            ok_h4 = True
-                            break
-                    if not ok_h4:
-                        valid = False
-                        break
-
-                if valid:
-                    best_th = cnt
+                    chosen = [free_periods[i] for i in range(nf) if (tmask >> i) & 1]
+                    chosen_set = set(chosen)
+                    # Check strict no-adjacency between any pair in chosen
+                    if any(v in chosen_set for u in chosen for v in adj_map[u]):
+                        continue
+                    # Check H4 distinct cohorts matching on chosen periods
+                    p_adj = [[coh_idx[c] for c in th_cohorts_all_at[u]] for u in chosen]
+                    if _has_bipartite_matching(p_adj):
+                        best_th = cnt
 
             tot_day = k_labs * grid.lab_periods + best_th
             if tot_day > best_k[k_labs]:
@@ -1173,12 +1166,12 @@ def validate_db_problem(problem: Problem, db: Session | None = None) -> tuple[li
                 )
                 continue
 
-        # Skip deeper H4+H10+Availability DP if a teacher has no missing slots and load is safely below 30
+        # Skip deeper DP check ONLY for flexible teachers (Flag OFF) who have no slot restrictions
         has_restrictions = bool(t.unavailable) or any(
             len(feasible_starts_map[ev.eid]) < (max_lab_starts if ev.is_lab else max_th_starts)
             for ev in evs
         )
-        if not has_restrictions and load <= 30 + n_labs and load < 26:
+        if not t.no_consecutive_classes and not has_restrictions and load <= 30:
             continue
 
         # Skip if some event already has 0 feasible starts (already reported above)
@@ -1203,18 +1196,26 @@ def validate_db_problem(problem: Problem, db: Session | None = None) -> tuple[li
             th_periods = sum(ev.length for ev in evs if not ev.is_lab)
             lab_periods = sum(ev.length for ev in evs if ev.is_lab)
             excess = load - exact_cap
-            errors.append(
-                f"Teacher Overload (H4 + H10 + H12 + Availability) — {t.name} ({t.short}) is assigned "
-                f"{load} periods/week ({th_periods} theory + {lab_periods} lab across {n_labs} lab block(s)), "
-                f"which exceeds the maximum mathematically feasible capacity of {exact_cap} periods/week. "
-                f"Under Hard Constraints H10 (no consecutive different-course classes), H12 (max {max_labs_day} labs/day), and H4, "
-                f"each non-lab block can hold at most 2 periods. Assigned: {', '.join(assigned_codes)}. "
-                f"Reassign/remove at least {excess} period(s) (e.g., update a 2nd teacher in Assignments) "
-                f"or relax slot restrictions."
-            )
-        elif exact_cap > 0 and load == exact_cap and load >= 34:
+            if t.no_consecutive_classes:
+                errors.append(
+                    f"Teacher Overload (No-Consecutive Flag ON + H4 + H12 + Availability) — {t.name} ({t.short}) is assigned "
+                    f"{load} periods/week ({th_periods} theory + {lab_periods} lab across {n_labs} lab block(s)), "
+                    f"which exceeds the maximum feasible non-consecutive capacity of {exact_cap} periods/week. "
+                    f"Because 'No Consecutive Classes' is ON for this teacher, adjacent classes (both same and different courses) "
+                    f"are prohibited. Assigned: {', '.join(assigned_codes)}. "
+                    f"Reassign/remove at least {excess} period(s), relax slot restrictions, or turn OFF the No-Consecutive flag."
+                )
+            else:
+                errors.append(
+                    f"Teacher Overload (H4 + H12 + Availability) — {t.name} ({t.short}) is assigned "
+                    f"{load} periods/week ({th_periods} theory + {lab_periods} lab across {n_labs} lab block(s)), "
+                    f"which exceeds the maximum feasible capacity of {exact_cap} periods/week under current slot rules. "
+                    f"Assigned: {', '.join(assigned_codes)}. "
+                    f"Reassign/remove at least {excess} period(s) or relax slot restrictions."
+                )
+        elif t.no_consecutive_classes and exact_cap > 0 and load == exact_cap and load >= 22:
             warnings.append(
-                f"{t.name} ({t.short}) is at {load}/{exact_cap} maximum feasible weekly periods under H10/H12 (0 block slack)."
+                f"{t.name} ({t.short}) is at {load}/{exact_cap} maximum feasible weekly periods under the No-Consecutive Classes flag (0 slack)."
             )
 
     return errors, warnings

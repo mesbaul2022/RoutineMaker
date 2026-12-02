@@ -286,8 +286,8 @@ function populateDepartmentDropdowns() {
           d.code === "CSE"
             ? "CSE (Departmental)"
             : d.name && d.name !== d.code
-            ? `${d.code} — ${d.name}`
-            : d.code;
+              ? `${d.code} — ${d.name}`
+              : d.code;
         return `<option value="${escapeHtml(d.code)}">${escapeHtml(label)}</option>`;
       })
       .join("");
@@ -1124,6 +1124,52 @@ const courseAvailState = {
   sectionBlocked: {},
 };
 
+function getCourseEffectiveSections(course) {
+  if (!course) return ["A", "B"];
+  const batch = state.batches.find((b) => b.id === course.batch_id);
+  const batchSecs = (batch?.sections || ["A", "B"]).filter((s) => s);
+  if (Array.isArray(course.effective_target_sections) && course.effective_target_sections.length > 0) {
+    return course.effective_target_sections;
+  }
+  if (Array.isArray(course.target_sections) && course.target_sections.length > 0) {
+    return course.target_sections;
+  }
+  return batchSecs;
+}
+
+function getCourseSectionOfferingMeta(course) {
+  const batch = state.batches.find((b) => b.id === course?.batch_id);
+  const batchSecs = (batch?.sections || ["A", "B"]).filter((s) => s);
+  const eff = getCourseEffectiveSections(course);
+  const isRestricted = batchSecs.length > 1 && eff.length > 0 && eff.length < batchSecs.length;
+  return {
+    restricted: isRestricted,
+    sections: eff,
+    batchSections: batchSecs,
+    label: isRestricted ? `Sec ${eff.join("/")} Only` : `All Sections (${batchSecs.join(" & ")})`,
+    shortLabel: isRestricted ? `Sec ${eff.join("/")}` : "All Sections",
+    inferred: !!course?.target_sections_inferred,
+  };
+}
+
+function buildTargetSectionsOptionsHtml(batchSecs, selectedVal = "") {
+  const secs = (batchSecs && batchSecs.length > 0 ? batchSecs : ["A", "B"]).filter((s) => s);
+  let html = `<option value="" ${!selectedVal ? "selected" : ""}>All Sections (${escapeHtml(secs.join(" & "))})</option>`;
+  secs.forEach((s) => {
+    html += `<option value="${escapeHtml(s)}" ${selectedVal === s ? "selected" : ""}>Section ${escapeHtml(s)} Only</option>`;
+  });
+  return html;
+}
+
+function renderCourseSectionBadgeHtml(course) {
+  const meta = getCourseSectionOfferingMeta(course);
+  if (!meta.restricted) return "";
+  const titleText = meta.inferred
+    ? `Auto-scoped to Section ${meta.sections.join(", ")} from section slot rules`
+    : `Offered exclusively in Section ${meta.sections.join(", ")}`;
+  return `<span class="badge badge-sec-scope" style="margin-left: 0.35rem;" title="${escapeHtml(titleText)}">🎯 ${escapeHtml(meta.label)}</span>`;
+}
+
 function formatCourseRuleDesc(r) {
   const rtype = (r.rule_type || "allowed").toLowerCase() === "allowed" ? "Allowed" : "Blocked";
   let sec = "";
@@ -1136,6 +1182,77 @@ function formatCourseRuleDesc(r) {
     rmStr = ` in ${rm ? rm.name : (r.room_name || r.room_id)}`;
   }
   return `[${rtype}] ${sec}${r.day} (${r.periods})${rmStr}`;
+}
+
+function populateAvailModalSectionDropdowns(course, batch, effectiveSecs) {
+  const secSelect = document.getElementById("course-avail-section-select");
+  const ruleSecSelect = document.getElementById("course-rule-select-section");
+  const scopeLabelEl = document.getElementById("modal-course-avail-scope-label");
+  const ruleScopeLabelEl = document.getElementById("course-rule-select-section-label");
+  const targetSel = document.getElementById("course-avail-target-sections");
+
+  const secList = (batch?.sections || ["A", "B"]).filter((s) => s);
+  const effSet = new Set((effectiveSecs && effectiveSecs.length > 0 ? effectiveSecs : secList).map((s) => s.toUpperCase()));
+  const isRestricted = secList.length > 1 && effSet.size > 0 && effSet.size < secList.length;
+
+  if (targetSel) {
+    const curVal = isRestricted ? secList.filter((s) => effSet.has(s.toUpperCase())).join(",") : "";
+    targetSel.innerHTML = buildTargetSectionsOptionsHtml(secList, curVal);
+    targetSel.value = curVal;
+  }
+
+  if (!secSelect) return;
+  const isSessional = course && course.kind !== "theory";
+  if (scopeLabelEl) scopeLabelEl.textContent = isSessional ? "Section / Group Scope" : "Section Scope";
+  if (ruleScopeLabelEl) ruleScopeLabelEl.textContent = isSessional ? "Section / Group Scope" : "Section Scope";
+
+  let secOpts = "";
+  let rOpts = "";
+
+  if (isSessional) {
+    secOpts = `<option value="ALL">All Offered Sections &amp; Groups</option>`;
+    rOpts = `<option value="ALL">All Sections &amp; Groups</option>`;
+
+    secOpts += `<optgroup label="Sections (All Groups)">`;
+    rOpts += `<optgroup label="Sections (All Groups)">`;
+    secList.forEach((s) => {
+      const notOffered = isRestricted && !effSet.has(s.toUpperCase()) ? " (Not Offered)" : "";
+      secOpts += `<option value="${s}">Section ${s} (All Groups)${notOffered}</option>`;
+      rOpts += `<option value="${s}">Section ${s} (All Groups)${notOffered}</option>`;
+    });
+    secOpts += `</optgroup>`;
+    rOpts += `</optgroup>`;
+
+    secOpts += `<optgroup label="Specific Lab Groups (e.g. 1.5 cr)">`;
+    rOpts += `<optgroup label="Specific Lab Groups (e.g. 1.5 cr)">`;
+    secList.forEach((s) => {
+      const notOffered = isRestricted && !effSet.has(s.toUpperCase()) ? " (Not Offered)" : "";
+      secOpts += `<option value="${s}1">🎯 Group ${s}1 (Sec ${s}, Group 1)${notOffered}</option>`;
+      secOpts += `<option value="${s}2">🎯 Group ${s}2 (Sec ${s}, Group 2)${notOffered}</option>`;
+      rOpts += `<option value="${s}1">🎯 Group ${s}1 (Sec ${s}, Group 1)${notOffered}</option>`;
+      rOpts += `<option value="${s}2">🎯 Group ${s}2 (Sec ${s}, Group 2)${notOffered}</option>`;
+    });
+    secOpts += `</optgroup>`;
+    rOpts += `</optgroup>`;
+  } else {
+    secOpts = `<option value="ALL">All Offered Sections</option>`;
+    rOpts = `<option value="ALL">All Sections</option>`;
+    secList.forEach((s) => {
+      const notOffered = isRestricted && !effSet.has(s.toUpperCase()) ? " (Not Offered)" : "";
+      secOpts += `<option value="${s}">Section ${s}${notOffered}</option>`;
+      rOpts += `<option value="${s}">Section ${s}${notOffered}</option>`;
+    });
+  }
+
+  const defaultScope = (isRestricted && effectiveSecs && effectiveSecs.length === 1) ? effectiveSecs[0] : "ALL";
+  secSelect.innerHTML = secOpts;
+  secSelect.value = defaultScope;
+  courseAvailState.section = defaultScope;
+
+  if (ruleSecSelect) {
+    ruleSecSelect.innerHTML = rOpts;
+    ruleSecSelect.value = defaultScope;
+  }
 }
 
 async function openCourseAvailabilityModal(courseId) {
@@ -1166,62 +1283,9 @@ async function openCourseAvailabilityModal(courseId) {
     }
   }
 
-  // Populate sections and groups dropdown
-  const secSelect = document.getElementById("course-avail-section-select");
-  const ruleSecSelect = document.getElementById("course-rule-select-section");
-  const scopeLabelEl = document.getElementById("modal-course-avail-scope-label");
-  const ruleScopeLabelEl = document.getElementById("course-rule-select-section-label");
-
-  if (secSelect && batch) {
-    const secList = (batch.sections || []).filter((s) => s);
-    const isSessional = course && course.kind !== "theory";
-
-    if (scopeLabelEl) scopeLabelEl.textContent = isSessional ? "Section / Group Scope" : "Section Scope";
-    if (ruleScopeLabelEl) ruleScopeLabelEl.textContent = isSessional ? "Section / Group Scope" : "Section Scope";
-
-    let secOpts = "";
-    let rOpts = "";
-
-    if (isSessional) {
-      secOpts = `<option value="ALL">All Sections & Groups (Default)</option>`;
-      rOpts = `<option value="ALL">All Sections & Groups</option>`;
-
-      secOpts += `<optgroup label="Sections (All Groups)">`;
-      rOpts += `<optgroup label="Sections (All Groups)">`;
-      secList.forEach((s) => {
-        secOpts += `<option value="${s}">Section ${s} (All Groups)</option>`;
-        rOpts += `<option value="${s}">Section ${s} (All Groups)</option>`;
-      });
-      secOpts += `</optgroup>`;
-      rOpts += `</optgroup>`;
-
-      secOpts += `<optgroup label="Specific Lab Groups (e.g. 1.5 cr)">`;
-      rOpts += `<optgroup label="Specific Lab Groups (e.g. 1.5 cr)">`;
-      secList.forEach((s) => {
-        secOpts += `<option value="${s}1">🎯 Group ${s}1 (Sec ${s}, Group 1)</option>`;
-        secOpts += `<option value="${s}2">🎯 Group ${s}2 (Sec ${s}, Group 2)</option>`;
-        rOpts += `<option value="${s}1">🎯 Group ${s}1 (Sec ${s}, Group 1)</option>`;
-        rOpts += `<option value="${s}2">🎯 Group ${s}2 (Sec ${s}, Group 2)</option>`;
-      });
-      secOpts += `</optgroup>`;
-      rOpts += `</optgroup>`;
-    } else {
-      secOpts = `<option value="ALL">All Sections (Default)</option>`;
-      rOpts = `<option value="ALL">All Sections</option>`;
-      secList.forEach((s) => {
-        secOpts += `<option value="${s}">Section ${s}</option>`;
-        rOpts += `<option value="${s}">Section ${s}</option>`;
-      });
-    }
-
-    secSelect.innerHTML = secOpts;
-    secSelect.value = "ALL";
-
-    if (ruleSecSelect) {
-      ruleSecSelect.innerHTML = rOpts;
-      ruleSecSelect.value = "ALL";
-    }
-  }
+  const initEffSecs = getCourseEffectiveSections(course);
+  courseAvailState.effectiveTargetSections = initEffSecs;
+  populateAvailModalSectionDropdowns(course, batch, initEffSecs);
 
   setCourseAvailMode("allowed");
 
@@ -1229,16 +1293,31 @@ async function openCourseAvailabilityModal(courseId) {
     const res = await fetch(`/api/courses/${courseId}/availability`);
     if (!res.ok) throw new Error("Failed to load course availability");
     const data = await res.json();
+    const serverEffSecs = Array.isArray(data.effective_target_sections) && data.effective_target_sections.length > 0
+      ? data.effective_target_sections
+      : initEffSecs;
+    courseAvailState.effectiveTargetSections = serverEffSecs;
+    populateAvailModalSectionDropdowns(course, batch, serverEffSecs);
 
     // Populate assigned rooms display bar (from Edit Course modal settings)
     const assignedRoomsEl = document.getElementById("modal-course-avail-assigned-rooms");
     const assignedRoomsTypeEl = document.getElementById("modal-course-avail-assigned-rooms-type");
+    const roomNameFor = (rid) => {
+      const rObj = (state.rooms || []).find((rm) => rm.id === rid);
+      return rObj ? rObj.name : rid;
+    };
+    const secAllowedRooms = data.section_allowed_rooms && Object.keys(data.section_allowed_rooms).length > 0 ? data.section_allowed_rooms : null;
     if (assignedRoomsEl) {
-      if (data.allowed_rooms && data.allowed_rooms.length > 0) {
-        const roomNames = data.allowed_rooms.map((rid) => {
-          const rObj = (state.rooms || []).find((rm) => rm.id === rid);
-          return rObj ? rObj.name : rid;
-        });
+      if (secAllowedRooms) {
+        const parts = Object.keys(secAllowedRooms).sort().map((s) => `Sec ${s}: ${(secAllowedRooms[s] || []).map(roomNameFor).join(", ")}`);
+        assignedRoomsEl.textContent = `🔀 ${parts.join(" · ")}`;
+        if (assignedRoomsTypeEl) {
+          assignedRoomsTypeEl.textContent = "Per-Section Specific Room(s)";
+          assignedRoomsTypeEl.style.background = "#EEF2FF";
+          assignedRoomsTypeEl.style.color = "#4338CA";
+        }
+      } else if (data.allowed_rooms && data.allowed_rooms.length > 0) {
+        const roomNames = data.allowed_rooms.map(roomNameFor);
         assignedRoomsEl.textContent = `🎯 ${roomNames.join(", ")}`;
         if (assignedRoomsTypeEl) {
           assignedRoomsTypeEl.textContent = "Custom Specific Room(s)";
@@ -1247,9 +1326,9 @@ async function openCourseAvailabilityModal(courseId) {
         }
       } else {
         if (course && course.kind === "theory") {
-          assignedRoomsEl.textContent = "🏢 Category Default (Section Homeroom: CSE Room 101, 102, 105, 306, 401, 402, 501, 502)";
+          assignedRoomsEl.textContent = "🏢 Auto (All Theory Rooms · softly prefers section homeroom if free)";
         } else if (course && course.room_kind === "cse_lab") {
-          assignedRoomsEl.textContent = "🏢 Category Default (Departmental Software Labs: CSE Lab 103, 104, 201, 202, 305)";
+          assignedRoomsEl.textContent = "🏢 Auto (Departmental Software Labs: CSE Lab 103, 104, 201, 202, 305)";
         } else {
           const rk = course ? course.room_kind : (data.room_kind || "theory");
           const rkMeta = getRoomKindMeta(rk);
@@ -1267,12 +1346,17 @@ async function openCourseAvailabilityModal(courseId) {
     const ruleRoomSelect = document.getElementById("course-rule-select-room");
     if (ruleRoomSelect) {
       let roomOpts = `<option value="">-- Default / Any Feasible Room --</option>`;
+      const preferredIds = [];
+      if (secAllowedRooms) {
+        Object.values(secAllowedRooms).forEach((arr) => (arr || []).forEach((id) => { if (!preferredIds.includes(id)) preferredIds.push(id); }));
+      }
       if (data.allowed_rooms && data.allowed_rooms.length > 0) {
+        data.allowed_rooms.forEach((id) => { if (!preferredIds.includes(id)) preferredIds.push(id); });
+      }
+      if (preferredIds.length > 0) {
         roomOpts += `<optgroup label="⭐ Course Assigned Specific Room(s)">`;
-        data.allowed_rooms.forEach((rid) => {
-          const rObj = (state.rooms || []).find((rm) => rm.id === rid);
-          const rName = rObj ? rObj.name : rid;
-          roomOpts += `<option value="${escapeHtml(rid)}">${escapeHtml(rName)} (${escapeHtml(rid)})</option>`;
+        preferredIds.forEach((rid) => {
+          roomOpts += `<option value="${escapeHtml(rid)}">${escapeHtml(roomNameFor(rid))} (${escapeHtml(rid)})</option>`;
         });
         roomOpts += `</optgroup>`;
       }
@@ -1538,7 +1622,7 @@ function synthesizeCourseRules() {
     for (let d = 0; d < 5; d++) {
       const hasCustomForDay = customRoomRules.some(
         (cr) => cr.day.toLowerCase() === GRID_DAYS[d].toLowerCase() &&
-                (cr.section || "ALL") === (sec || "ALL")
+          (cr.section || "ALL") === (sec || "ALL")
       );
       if (hasCustomForDay) continue;
 
@@ -1568,7 +1652,7 @@ function synthesizeCourseRules() {
     for (let d = 0; d < 5; d++) {
       const hasCustomForDay = customRoomRules.some(
         (cr) => cr.day.toLowerCase() === GRID_DAYS[d].toLowerCase() &&
-                (cr.section || "ALL") === (sec || "ALL")
+          (cr.section || "ALL") === (sec || "ALL")
       );
       if (hasCustomForDay) continue;
 
@@ -1734,8 +1818,8 @@ function handleAddCourseAvailabilityRule() {
 
   const existingIdx = courseAvailState.rules.findIndex(
     (r) => r.day.toLowerCase() === day.toLowerCase() &&
-           r.periods.toLowerCase() === periods.toLowerCase() &&
-           (r.section || "ALL") === (section || "ALL")
+      r.periods.toLowerCase() === periods.toLowerCase() &&
+      (r.section || "ALL") === (section || "ALL")
   );
   if (existingIdx >= 0) {
     courseAvailState.rules[existingIdx] = newRule;
@@ -1855,9 +1939,40 @@ function renderCourseAvailabilityRulesList() {
     .join("");
 }
 
+async function onCourseAvailTargetSectionsChange() {
+  const cid = courseAvailState.courseId;
+  const sel = document.getElementById("course-avail-target-sections");
+  if (!cid || !sel) return;
+  const batchSecs = (courseAvailState.batch?.sections || ["A", "B"]).filter((s) => s);
+  const val = sel.value;
+  const targetSections = val ? val.split(",").filter(Boolean) : batchSecs;
+  try {
+    const res = await fetch(`/api/courses/${cid}/target-sections`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ target_sections: targetSections }),
+    });
+    if (!res.ok) throw new Error("Failed to update section offering scope");
+    const updated = await res.json();
+    const eff = updated.effective_target_sections || batchSecs;
+    courseAvailState.effectiveTargetSections = eff;
+    populateAvailModalSectionDropdowns(courseAvailState.course, courseAvailState.batch, eff);
+    renderCourseAvailabilityGrid();
+    updateCourseAvailabilityStats();
+    await loadCourses();
+    renderCourses();
+    renderAssignments();
+    const label = eff.length < batchSecs.length ? `Section ${eff.join("/")} Only` : `All Sections (${batchSecs.join(" & ")})`;
+    showToast(`Updated offering scope for ${cid}: ${label}`);
+  } catch (err) {
+    showToast(`Error: ${err.message}`, true);
+  }
+}
+
 async function saveCourseAvailability() {
   if (!courseAvailState.courseId) return;
 
+  const prevEff = [...(courseAvailState.effectiveTargetSections || [])];
   const payload = {
     rules: courseAvailState.rules.map((r) => ({
       day: r.day,
@@ -1880,13 +1995,24 @@ async function saveCourseAvailability() {
       throw new Error(err.detail || "Failed to save course slot availability");
     }
 
-    await res.json();
-    showToast(`✓ Slot rules saved for ${courseAvailState.courseId}`);
+    const saved = await res.json();
+    const newEff = saved.effective_target_sections || [];
+    const batchSecs = saved.sections || ["A", "B"];
+    let toastMsg = `✓ Slot rules saved for ${courseAvailState.courseId}`;
+    if (
+      newEff.length > 0 &&
+      newEff.length < batchSecs.length &&
+      prevEff.join(",") !== newEff.join(",")
+    ) {
+      toastMsg += ` (Auto-scoped to Section ${newEff.join("/")} Only)`;
+    }
+    showToast(toastMsg);
     closeCourseAvailabilityModal();
 
-    // Refresh courses list in state
+    // Refresh courses list and assignments in state
     await loadCourses();
     renderCourses();
+    renderAssignments();
   } catch (err) {
     showToast(`Error: ${err.message}`, true);
   }
@@ -2015,6 +2141,7 @@ async function loadCourses() {
     state.courses = await res.json();
     populateAssignCourseDropdown();
     renderCourses();
+    renderAssignments();
   } catch (err) {
     showToast(`Error loading courses: ${err.message}`, true);
   }
@@ -2181,47 +2308,99 @@ function getRoomKindMeta(kind) {
 // -----------------------------------------------------------------------------
 
 let courseRoomState = {
-  mode: "default", // "default" or "custom"
+  mode: "default", // "default", "custom" (all sections), or "per_section"
   showAll: false,
   selectedRooms: new Set(),
+  activeRoomSection: "A",
+  perSectionSelected: {}, // { A: Set([...]), B: Set([...]) }
 };
+
+function _getModalBatchSections() {
+  const batchId = document.getElementById("course-batch")?.value || "";
+  const batch = state.batches.find((b) => b.id === batchId);
+  const secs = (batch?.sections || ["A", "B"]).filter((s) => s);
+  return secs.length > 0 ? secs : ["A", "B"];
+}
+
+function _getActiveRoomSelectionSet() {
+  if (courseRoomState.mode === "per_section") {
+    const sec = courseRoomState.activeRoomSection || _getModalBatchSections()[0];
+    if (!courseRoomState.perSectionSelected[sec]) {
+      courseRoomState.perSectionSelected[sec] = new Set();
+    }
+    return courseRoomState.perSectionSelected[sec];
+  }
+  return courseRoomState.selectedRooms;
+}
+
+function renderCoursePerSectionRoomTabs() {
+  const tabsEl = document.getElementById("course-persec-room-tabs");
+  if (!tabsEl) return;
+  if (courseRoomState.mode !== "per_section") {
+    tabsEl.style.display = "none";
+    tabsEl.innerHTML = "";
+    return;
+  }
+  const secs = _getModalBatchSections();
+  if (!secs.includes(courseRoomState.activeRoomSection)) {
+    courseRoomState.activeRoomSection = secs[0];
+  }
+  tabsEl.style.display = "flex";
+  tabsEl.innerHTML = `<span style="font-size: 0.74rem; font-weight: 700; color: #475569;">Configuring Section:</span>` +
+    secs.map((s) => {
+      const cnt = (courseRoomState.perSectionSelected[s] || new Set()).size;
+      const isAct = courseRoomState.activeRoomSection === s;
+      return `<button type="button" class="persec-room-tab ${isAct ? "active" : ""}" onclick="selectCourseRoomSection('${escapeHtml(s)}')">Section ${escapeHtml(s)}${cnt > 0 ? ` (${cnt})` : ""}</button>`;
+    }).join("");
+}
+
+function selectCourseRoomSection(sec) {
+  courseRoomState.activeRoomSection = sec;
+  renderCoursePerSectionRoomTabs();
+  renderCourseRoomSelection(document.getElementById("course-room-kind")?.value || "theory");
+}
 
 function setCourseRoomMode(mode) {
   courseRoomState.mode = mode;
   const btnDefault = document.getElementById("btn-room-mode-default");
   const btnCustom = document.getElementById("btn-room-mode-custom");
+  const btnPerSec = document.getElementById("btn-room-mode-persec");
   const defaultDesc = document.getElementById("room-mode-default-desc");
   const customContainer = document.getElementById("room-mode-custom-container");
 
-  if (mode === "custom") {
-    if (btnDefault) {
-      btnDefault.classList.remove("active");
-      btnDefault.style.background = "transparent";
-      btnDefault.style.color = "#475569";
-      btnDefault.style.boxShadow = "none";
-    }
-    if (btnCustom) {
-      btnCustom.classList.add("active");
-      btnCustom.style.background = "#FFFFFF";
-      btnCustom.style.color = "#1E40AF";
-      btnCustom.style.boxShadow = "0 1px 3px rgba(0,0,0,0.12)";
-    }
+  const styleBtn = (btn, active) => {
+    if (!btn) return;
+    btn.classList.toggle("active", active);
+    btn.style.background = active ? "#FFFFFF" : "transparent";
+    btn.style.color = active ? "#1E40AF" : "#475569";
+    btn.style.boxShadow = active ? "0 1px 3px rgba(0,0,0,0.12)" : "none";
+  };
+
+  styleBtn(btnDefault, mode === "default");
+  styleBtn(btnCustom, mode === "custom");
+  styleBtn(btnPerSec, mode === "per_section");
+
+  if (mode === "custom" || mode === "per_section") {
     if (defaultDesc) defaultDesc.style.display = "none";
     if (customContainer) customContainer.style.display = "block";
+    if (mode === "per_section") {
+      const secs = _getModalBatchSections();
+      if (!secs.includes(courseRoomState.activeRoomSection)) {
+        courseRoomState.activeRoomSection = secs[0];
+      }
+      // Pre-fill empty section sets from shared selection if user switched from custom -> per_section
+      if (courseRoomState.selectedRooms.size > 0) {
+        secs.forEach((s) => {
+          if (!courseRoomState.perSectionSelected[s] || courseRoomState.perSectionSelected[s].size === 0) {
+            courseRoomState.perSectionSelected[s] = new Set(courseRoomState.selectedRooms);
+          }
+        });
+      }
+    }
+    renderCoursePerSectionRoomTabs();
     renderCourseRoomSelection(document.getElementById("course-room-kind")?.value || "theory");
   } else {
-    if (btnCustom) {
-      btnCustom.classList.remove("active");
-      btnCustom.style.background = "transparent";
-      btnCustom.style.color = "#475569";
-      btnCustom.style.boxShadow = "none";
-    }
-    if (btnDefault) {
-      btnDefault.classList.add("active");
-      btnDefault.style.background = "#FFFFFF";
-      btnDefault.style.color = "#1E40AF";
-      btnDefault.style.boxShadow = "0 1px 3px rgba(0,0,0,0.12)";
-    }
+    renderCoursePerSectionRoomTabs();
     if (customContainer) customContainer.style.display = "none";
     if (defaultDesc) defaultDesc.style.display = "block";
   }
@@ -2241,7 +2420,7 @@ function toggleShowAllDepartmentRooms() {
   renderCourseRoomSelection(document.getElementById("course-room-kind")?.value || "theory");
 }
 
-function renderCourseRoomSelection(roomKind = "theory", initialSelected = null) {
+function renderCourseRoomSelection(roomKind = "theory", initialSelected = null, initialPerSection = null) {
   const container = document.getElementById("group-course-room-selection");
   const grid = document.getElementById("course-specific-rooms-grid");
   if (!grid) return;
@@ -2259,6 +2438,12 @@ function renderCourseRoomSelection(roomKind = "theory", initialSelected = null) 
 
   if (initialSelected !== null) {
     courseRoomState.selectedRooms = new Set(initialSelected);
+  }
+  if (initialPerSection !== null) {
+    courseRoomState.perSectionSelected = {};
+    Object.entries(initialPerSection || {}).forEach(([sec, arr]) => {
+      courseRoomState.perSectionSelected[sec] = new Set(arr || []);
+    });
   }
 
   const allRooms = (state.rooms || []).filter((r) => r.id !== "NO_ROOM");
@@ -2290,7 +2475,8 @@ function renderCourseRoomSelection(roomKind = "theory", initialSelected = null) 
   }
 
   // Preserve any currently selected rooms in display even if not in the category filter
-  const currentSelectedSet = courseRoomState.selectedRooms;
+  const currentSelectedSet = _getActiveRoomSelectionSet();
+  renderCoursePerSectionRoomTabs();
   const roomMap = new Map();
   filteredRooms.forEach((r) => roomMap.set(r.id, r));
   allRooms.forEach((r) => {
@@ -2331,32 +2517,36 @@ function toggleRoomPill(event, roomId) {
 }
 
 function onRoomCheckboxToggle(roomId, isChecked) {
+  const targetSet = _getActiveRoomSelectionSet();
   if (isChecked) {
-    courseRoomState.selectedRooms.add(roomId);
+    targetSet.add(roomId);
   } else {
-    courseRoomState.selectedRooms.delete(roomId);
+    targetSet.delete(roomId);
   }
   const pill = document.getElementById(`room-pill-${roomId}`);
   if (pill) {
     if (isChecked) pill.classList.add("selected");
     else pill.classList.remove("selected");
   }
+  renderCoursePerSectionRoomTabs();
   updateCourseRoomsSummary();
 }
 
 function selectAllCourseRooms(checkAll) {
+  const targetSet = _getActiveRoomSelectionSet();
   const cbs = document.querySelectorAll("#course-specific-rooms-grid input[type='checkbox']");
   cbs.forEach((cb) => {
     cb.checked = checkAll;
     const rid = cb.value;
-    if (checkAll) courseRoomState.selectedRooms.add(rid);
-    else courseRoomState.selectedRooms.delete(rid);
+    if (checkAll) targetSet.add(rid);
+    else targetSet.delete(rid);
     const pill = document.getElementById(`room-pill-${rid}`);
     if (pill) {
       if (checkAll) pill.classList.add("selected");
       else pill.classList.remove("selected");
     }
   });
+  renderCoursePerSectionRoomTabs();
   updateCourseRoomsSummary();
 }
 
@@ -2364,8 +2554,34 @@ function updateCourseRoomsSummary() {
   const summaryEl = document.getElementById("course-rooms-selection-summary");
   if (!summaryEl) return;
 
-  if (courseRoomState.mode !== "custom") {
+  if (courseRoomState.mode === "default") {
     summaryEl.innerHTML = "";
+    return;
+  }
+
+  const roomNameFor = (id) => {
+    const r = (state.rooms || []).find((rm) => rm.id === id);
+    return r ? r.name : id;
+  };
+
+  if (courseRoomState.mode === "per_section") {
+    const secs = _getModalBatchSections();
+    const configured = [];
+    const emptySecs = [];
+    secs.forEach((s) => {
+      const ids = Array.from(courseRoomState.perSectionSelected[s] || []);
+      if (ids.length > 0) {
+        configured.push(`Sec ${s}: ${ids.map(roomNameFor).join(", ")}`);
+      } else {
+        emptySecs.push(`Sec ${s}`);
+      }
+    });
+    if (configured.length === 0) {
+      summaryEl.innerHTML = `<span style="color: #DC2626;">⚠️ Select at least one room for a section, or switch back to Auto (Category).</span>`;
+      return;
+    }
+    const fallbackNote = emptySecs.length > 0 ? ` <span style="color:#64748B; font-weight:500;">(${emptySecs.join(", ")}: Auto)</span>` : "";
+    summaryEl.innerHTML = `<span style="color: #4338CA;">🔀 Per-Section: <b>${escapeHtml(configured.join(" · "))}</b>${fallbackNote}</span>`;
     return;
   }
 
@@ -2373,20 +2589,16 @@ function updateCourseRoomsSummary() {
   if (selectedIds.length === 0) {
     summaryEl.innerHTML = `
       <span style="color: #DC2626; display: inline-flex; align-items: center; gap: 0.25rem;">
-        ⚠️ No rooms selected! Please select at least 1 room, or switch back to "All Category Rooms".
+        ⚠️ No rooms selected! Please select at least 1 room, or switch back to "Auto (Category)".
       </span>
     `;
     return;
   }
 
-  const names = selectedIds.map((id) => {
-    const r = (state.rooms || []).find((rm) => rm.id === id);
-    return r ? r.name : id;
-  });
-
+  const names = selectedIds.map(roomNameFor);
   summaryEl.innerHTML = `
     <span style="color: #1D4ED8; display: inline-flex; align-items: center; gap: 0.25rem;">
-      ✓ Assigned (${selectedIds.length} room${selectedIds.length > 1 ? "s" : ""}): <b>${escapeHtml(names.join(", "))}</b>
+      ✓ Assigned (All Sections, ${selectedIds.length} room${selectedIds.length > 1 ? "s" : ""}): <b>${escapeHtml(names.join(", "))}</b>
     </span>
   `;
 }
@@ -2395,21 +2607,35 @@ function getSelectedCourseRooms() {
   return Array.from(courseRoomState.selectedRooms);
 }
 
+function getSelectedPerSectionRooms() {
+  const secs = _getModalBatchSections();
+  const out = {};
+  secs.forEach((s) => {
+    const arr = Array.from(courseRoomState.perSectionSelected[s] || []);
+    if (arr.length > 0) out[s] = arr;
+  });
+  return out;
+}
+
 // Ensure global accessibility for inline HTML onclick handlers
 window.courseRoomState = courseRoomState;
 window.setCourseRoomMode = setCourseRoomMode;
+window.selectCourseRoomSection = selectCourseRoomSection;
 window.toggleShowAllDepartmentRooms = toggleShowAllDepartmentRooms;
 window.renderCourseRoomSelection = renderCourseRoomSelection;
 window.selectAllCourseRooms = selectAllCourseRooms;
 window.onRoomCheckboxToggle = onRoomCheckboxToggle;
 window.toggleRoomPill = toggleRoomPill;
 window.getSelectedCourseRooms = getSelectedCourseRooms;
+window.getSelectedPerSectionRooms = getSelectedPerSectionRooms;
 
 document.addEventListener("DOMContentLoaded", () => {
   const btnDef = document.getElementById("btn-room-mode-default");
   const btnCust = document.getElementById("btn-room-mode-custom");
+  const btnPerSec = document.getElementById("btn-room-mode-persec");
   if (btnDef) btnDef.addEventListener("click", () => setCourseRoomMode("default"));
   if (btnCust) btnCust.addEventListener("click", () => setCourseRoomMode("custom"));
+  if (btnPerSec) btnPerSec.addEventListener("click", () => setCourseRoomMode("per_section"));
 });
 
 function updateRoomKindHint() {
@@ -2553,6 +2779,7 @@ function renderCourseRow(batch, course) {
   } else if (course.category === "core") {
     catBadge = `<span class="badge badge-core" style="font-size: 0.7rem; margin-left: 0.35rem;">Core</span>`;
   }
+  const secBadge = renderCourseSectionBadgeHtml(course);
 
   const pairedInfo = course.paired_course_id
     ? `<div style="font-size: 0.75rem; color: #5B21B6; font-weight: 600; margin-top: 0.2rem;">🔗 Paired: ${escapeHtml(course.paired_course_id)}</div>`
@@ -2589,8 +2816,8 @@ function renderCourseRow(batch, course) {
   const loadStr = isProject
     ? `${course.blocks_per_week || 1} weekly slot(s) [Section-wide]`
     : (isTheory
-        ? `${course.periods_per_week || 3} periods / wk`
-        : (is075 ? `1 block / 2 wks` : `${course.blocks_per_week || 1} block / wk`));
+      ? `${course.periods_per_week || 3} periods / wk`
+      : (is075 ? `1 block / 2 wks` : `${course.blocks_per_week || 1} block / wk`));
 
   const displayCode = course.display_code || course.id;
   const meta = getRoomKindMeta(course.room_kind);
@@ -2602,6 +2829,7 @@ function renderCourseRow(batch, course) {
         <div style="font-weight: 600; display: flex; align-items: center; flex-wrap: wrap;">
           ${escapeHtml(course.title)}
           ${catBadge}
+          ${secBadge}
         </div>
         ${pairedInfo}
       </td>
@@ -2610,11 +2838,25 @@ function renderCourseRow(batch, course) {
       <td>${availBtn}</td>
       <td>
         ${(() => {
+          const roomNameFor = (rid) => {
+            const r = (state.rooms || []).find((rm) => rm.id === rid);
+            return r ? r.name : rid;
+          };
+          const secRooms = course.section_allowed_rooms && Object.keys(course.section_allowed_rooms).length > 0 ? course.section_allowed_rooms : null;
+          if (secRooms) {
+            const fullParts = Object.keys(secRooms).sort().map((s) => `Sec ${s}: ${(secRooms[s] || []).map(roomNameFor).join(", ")}`);
+            const shortParts = Object.keys(secRooms).sort().map((s) => `${s}:${(secRooms[s] || []).join(",")}`);
+            let shortDisp = shortParts.join(" · ");
+            if (shortDisp.length > 34) shortDisp = `${shortParts[0]} +${shortParts.length - 1} sec`;
+            return `
+              <span class="badge" style="background: #EEF2FF; color: #4338CA; border: 1px solid #C7D2FE; font-weight: 700; display: inline-flex; align-items: center; gap: 0.25rem;" title="${escapeHtml(fullParts.join(' | '))}">
+                🔀 ${escapeHtml(shortDisp)}
+              </span>
+              <div style="font-size: 0.72rem; color: #4F46E5; margin-top: 3px; font-weight: 600;">Per-Section Room(s)</div>
+            `;
+          }
           if (course.allowed_rooms && course.allowed_rooms.length > 0) {
-            const roomNames = course.allowed_rooms.map((rid) => {
-              const r = (state.rooms || []).find((rm) => rm.id === rid);
-              return r ? r.name : rid;
-            });
+            const roomNames = course.allowed_rooms.map(roomNameFor);
             let shortDisplay = roomNames.join(", ");
             if (shortDisplay.length > 32) {
               shortDisplay = `${roomNames[0]} +${roomNames.length - 1} more`;
@@ -2625,14 +2867,14 @@ function renderCourseRow(batch, course) {
               </span>
               <div style="font-size: 0.72rem; color: #4F46E5; margin-top: 3px; font-weight: 600;">Specific Room Assignment</div>
             `;
-          }
-          return `
+      }
+      return `
             <span class="badge" style="background: ${meta.badgeBg}; color: ${meta.badgeColor}; border: 1px solid ${meta.badgeBorder}; font-weight: 600;" title="${escapeHtml(meta.category)} • ${escapeHtml(meta.type)} (${escapeHtml(meta.rooms)})">
               ${escapeHtml(meta.shortLabel)}
             </span>
             <div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 3px; font-weight: 500;">${escapeHtml(meta.category)}</div>
           `;
-        })()}
+    })()}
       </td>
       <td style="color: var(--text-muted); font-size: 0.85rem;">${loadStr}</td>
       <td style="text-align: right;">
@@ -2703,6 +2945,17 @@ function populatePairedCourseOptions(selectedPairedId = "") {
   pairedSelect.innerHTML = html;
 }
 
+function populateModalTargetSectionsSelect(batchId, selectedVal = null) {
+  const secSel = document.getElementById("course-target-sections");
+  if (!secSel) return;
+  const batch = state.batches.find((b) => b.id === batchId);
+  const secs = (batch?.sections || ["A", "B"]).filter((s) => s);
+  const cur = selectedVal !== null ? selectedVal : secSel.value;
+  const validCur = secs.includes(cur) ? cur : "";
+  secSel.innerHTML = buildTargetSectionsOptionsHtml(secs, validCur);
+  secSel.value = validCur;
+}
+
 function handleModalBatchChange() {
   const batchId = document.getElementById("course-batch")?.value || "";
   const batch = state.batches.find((b) => b.id === batchId);
@@ -2720,6 +2973,11 @@ function handleModalBatchChange() {
   if (t2Select) {
     t2Select.disabled = isOff;
     if (isOff) t2Select.value = "";
+  }
+  populateModalTargetSectionsSelect(batchId);
+  if (courseRoomState.mode === "per_section") {
+    renderCoursePerSectionRoomTabs();
+    renderCourseRoomSelection(document.getElementById("course-room-kind")?.value || "theory");
   }
 }
 
@@ -2762,13 +3020,22 @@ function openCourseModal(courseId = null) {
       updateRoomKindHint();
       populatePairedCourseOptions(course.paired_course_id);
       handleModalBatchChange();
+      const effMeta = getCourseSectionOfferingMeta(course);
+      populateModalTargetSectionsSelect(
+        course.batch_id,
+        effMeta.restricted ? effMeta.sections.join(",") : ""
+      );
 
-      if (course.allowed_rooms && course.allowed_rooms.length > 0) {
+      const hasPerSecRooms = course.section_allowed_rooms && Object.keys(course.section_allowed_rooms).length > 0;
+      if (hasPerSecRooms) {
+        renderCourseRoomSelection(rk, [], course.section_allowed_rooms);
+        setCourseRoomMode("per_section");
+      } else if (course.allowed_rooms && course.allowed_rooms.length > 0) {
+        renderCourseRoomSelection(rk, course.allowed_rooms, {});
         setCourseRoomMode("custom");
-        renderCourseRoomSelection(rk, course.allowed_rooms);
       } else {
+        renderCourseRoomSelection(rk, [], {});
         setCourseRoomMode("default");
-        renderCourseRoomSelection(rk, []);
       }
 
       if (t1Select) t1Select.innerHTML = '<option value="">-- Select Teacher 1 --</option>' + buildTeacherOptionsHtml(course.teacher1_id);
@@ -2791,9 +3058,10 @@ function openCourseModal(courseId = null) {
     updateRoomKindHint();
     populatePairedCourseOptions("");
     handleModalBatchChange();
+    populateModalTargetSectionsSelect(document.getElementById("course-batch")?.value || "", "");
 
+    renderCourseRoomSelection("theory", [], {});
     setCourseRoomMode("default");
-    renderCourseRoomSelection("theory", []);
 
     if (t1Select) t1Select.innerHTML = '<option value="">-- Select Teacher 1 --</option>' + buildTeacherOptionsHtml("");
     if (t2Select) t2Select.innerHTML = '<option value="">-- Select Teacher 2 --</option>' + buildTeacherOptionsHtml("");
@@ -2833,21 +3101,46 @@ async function handleCourseSubmit(e) {
 
   const batch = state.batches.find((b) => b.id === batch_id);
   const isOff = batch && batch.status === "off";
+  const batchSecs = (batch?.sections || ["A", "B"]).filter((s) => s);
+  const targetSecVal = document.getElementById("course-target-sections")?.value || "";
+  const prevCourse = state.editingCourseId ? state.courses.find((c) => c.id === state.editingCourseId) : null;
+  let target_sections = [];
+  if (targetSecVal) {
+    target_sections = targetSecVal.split(",").filter(Boolean);
+  } else if (
+    prevCourse &&
+    (prevCourse.category === "optional_ii" || prevCourse.category === "optional_iii") &&
+    getCourseSectionOfferingMeta(prevCourse).restricted
+  ) {
+    // Explicitly widening a previously restricted optional course back to All Sections
+    target_sections = batchSecs;
+  }
 
   const teacher1_id = isOff ? null : (document.getElementById("course-teacher1")?.value || null);
   const teacher2_id = isOff ? null : (document.getElementById("course-teacher2")?.value || null);
 
   let allowed_rooms = null;
+  let section_allowed_rooms = null;
   if (room_kind === "no_room") {
+    allowed_rooms = [];
+    section_allowed_rooms = {};
+  } else if (courseRoomState.mode === "per_section") {
+    section_allowed_rooms = getSelectedPerSectionRooms();
+    if (Object.keys(section_allowed_rooms).length === 0) {
+      showToast("Please select at least one room for a section, or switch back to 'Auto (Category)' mode.", true);
+      return;
+    }
     allowed_rooms = [];
   } else if (courseRoomState.mode === "custom") {
     allowed_rooms = getSelectedCourseRooms();
     if (allowed_rooms.length === 0) {
-      showToast("Please select at least one specific room or switch to 'All Category Rooms' mode.", true);
+      showToast("Please select at least one specific room or switch to 'Auto (Category)' mode.", true);
       return;
     }
+    section_allowed_rooms = {};
   } else {
     allowed_rooms = [];
+    section_allowed_rooms = {};
   }
 
   const payload = {
@@ -2858,6 +3151,8 @@ async function handleCourseSubmit(e) {
     kind,
     room_kind,
     allowed_rooms,
+    section_allowed_rooms,
+    target_sections,
     periods_per_week,
     blocks_per_week,
     credit,
@@ -3175,8 +3470,8 @@ function renderAssignments() {
         </div>
         <div>
           ${batchCourses
-            .map((c) => renderCourseAssignmentCard(b, c, assignMap))
-            .join("")}
+        .map((c) => renderCourseAssignmentCard(b, c, assignMap))
+        .join("")}
         </div>
       </div>
     `;
@@ -3229,6 +3524,9 @@ function renderCourseAssignmentCard(batch, course, assignMap) {
     : "";
 
   const safeCid = course.id.replace(/[^a-zA-Z0-9]/g, "_");
+  const secMeta = getCourseSectionOfferingMeta(course);
+  const secBadge = renderCourseSectionBadgeHtml(course);
+  const isOptionalCourse = course.category === "optional_ii" || course.category === "optional_iii";
   const isProject = course.id.replace(/[^a-zA-Z0-9]/g, "").toUpperCase().startsWith("CSE3200") || course.id.replace(/[^a-zA-Z0-9]/g, "").toUpperCase().startsWith("CSE4000");
 
   if (isProject) {
@@ -3253,32 +3551,52 @@ function renderCourseAssignmentCard(batch, course, assignMap) {
   }
 
   const pw = course.periods_per_week || 3;
+  const scopePhrase = secMeta.restricted
+    ? `Section ${secMeta.sections.join("/")} Only`
+    : `Both Section ${secMeta.batchSections.join(" & ")}`;
+  const sectionNoun = secMeta.restricted && secMeta.sections.length === 1
+    ? `Section ${secMeta.sections[0]}`
+    : "Each section";
   const theoryHint =
     pw === 2
-      ? `<b>Co-teaching Model (Both Section A & B):</b> Teachers are assigned to the whole course, not per-section. Both sections receive 2 periods/week: 1 personal class by Teacher 1 and 1 personal class by Teacher 2 (if assigned) for each section.`
+      ? `<b>Co-teaching Model (${escapeHtml(scopePhrase)}):</b> Teachers are assigned to the offered section scope. ${sectionNoun} receives 2 periods/week: 1 personal class by Teacher 1 and 1 personal class by Teacher 2 (if assigned).`
       : pw === 1
-        ? `<b>Co-teaching Model (Both Section A & B):</b> Both sections receive 1 period/week taught by Teacher 1.`
-        : `<b>Co-teaching Model (Both Section A & B):</b> Teachers are assigned to the whole course, not per-section. Both sections receive ${pw} periods/week: 1 personal class by Teacher 1, 1 personal class by Teacher 2, and ${pw - 2} shared class(es) (T1/T2) for each section.`;
+        ? `<b>Co-teaching Model (${escapeHtml(scopePhrase)}):</b> ${sectionNoun} receives 1 period/week taught by Teacher 1.`
+        : `<b>Co-teaching Model (${escapeHtml(scopePhrase)}):</b> Teachers are assigned to the offered section scope. ${sectionNoun} receives ${pw} periods/week: 1 personal class by Teacher 1, 1 personal class by Teacher 2, and ${pw - 2} shared class(es) (T1/T2).`;
 
   const ruleHint = isTheory
     ? theoryHint
     : (is075
-        ? `<b>0.75 Credit Bi-weekly Lab:</b> Co-taught by Teacher 1 + Teacher 2. Students attend 1 session every 2 weeks${course.paired_course_id ? ` (alternating with ${escapeHtml(course.paired_course_id)})` : ''}.`
-        : `<b>Co-teaching Model:</b> Both teachers co-teach laboratory sessions across all sections and groups.`);
+      ? `<b>0.75 Credit Bi-weekly Lab (${escapeHtml(scopePhrase)}):</b> Co-taught by Teacher 1 + Teacher 2. Students in ${sectionNoun.toLowerCase()} attend 1 session every 2 weeks${course.paired_course_id ? ` (alternating with ${escapeHtml(course.paired_course_id)})` : ''}.`
+      : `<b>Co-teaching Model (${escapeHtml(scopePhrase)}):</b> Both teachers co-teach laboratory sessions across offered sections and groups.`);
 
   const roomMeta = getRoomKindMeta(course.room_kind);
+  const secSelectCurVal = secMeta.restricted ? secMeta.sections.join(",") : "";
+  const showSecOfferingControl = isOptionalCourse || secMeta.restricted;
+  const secOfferingControl = showSecOfferingControl
+    ? `
+      <div class="assign-sec-scope-wrap" title="Choose whether this course runs in Section A only, Section B only, or All Sections">
+        <span class="assign-sec-scope-label">Offered To</span>
+        <select id="sec_scope_${safeCid}" class="assign-sec-select ${secMeta.restricted ? "is-restricted" : ""}" onchange="handleCourseTargetSectionsChange('${escapeHtml(course.id)}', this)">
+          ${buildTargetSectionsOptionsHtml(secMeta.batchSections, secSelectCurVal)}
+        </select>
+      </div>
+    `
+    : "";
 
   return `
     <div class="course-card" id="assign-card-${safeCid}">
-      <div class="course-card-header">
+      <div class="course-card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.6rem;">
         <div class="course-title-group" style="display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center;">
           <span class="course-code">${escapeHtml(course.id)}</span>
           <span class="course-name">${escapeHtml(course.title)}</span>
           ${catBadge}
+          ${secBadge}
           ${kindBadge}
           ${pairedBadge}
           <span class="badge" style="background: ${roomMeta.badgeBg}; color: ${roomMeta.badgeColor}; border: 1px solid ${roomMeta.badgeBorder}; font-weight: 600;" title="${escapeHtml(roomMeta.category)} • ${escapeHtml(roomMeta.type)} (${escapeHtml(roomMeta.rooms)})">🏛️ ${escapeHtml(roomMeta.label)}</span>
         </div>
+        ${secOfferingControl}
       </div>
 
       <div class="slot-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; margin-top: 0.75rem;">
@@ -3316,6 +3634,32 @@ function renderCourseAssignmentCard(batch, course, assignMap) {
       </div>
     </div>
   `;
+}
+
+async function handleCourseTargetSectionsChange(courseId, selectEl) {
+  const course = state.courses.find((c) => c.id === courseId);
+  const batch = course ? state.batches.find((b) => b.id === course.batch_id) : null;
+  const batchSecs = (batch?.sections || ["A", "B"]).filter((s) => s);
+  const val = selectEl?.value || "";
+  const targetSections = val ? val.split(",").filter(Boolean) : batchSecs;
+
+  try {
+    const res = await fetch(`/api/courses/${courseId}/target-sections`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ target_sections: targetSections }),
+    });
+    if (!res.ok) throw new Error("Failed to update section offering scope");
+    const updated = await res.json();
+    await loadCourses();
+    renderCourses();
+    renderAssignments();
+    const eff = updated.effective_target_sections || batchSecs;
+    const label = eff.length < batchSecs.length ? `Section ${eff.join("/")} Only` : `All Sections (${batchSecs.join(" & ")})`;
+    showToast(`✓ ${courseId} offered in ${label}`);
+  } catch (err) {
+    showToast(`Error: ${err.message}`, true);
+  }
 }
 
 async function handleCourseTeachersChange(courseId) {
@@ -3668,10 +4012,12 @@ function renderGenerateResult(data) {
 
   // Load preview iframes
   const masterFrame = document.getElementById("master-routine-frame");
+  const openHtmlBtn = document.getElementById("btn-open-html");
   const routineSrc = data.html_url ? `${data.html_url}?t=${Date.now()}` : (data.ok && !errors.length ? `/out/routine.html?t=${Date.now()}` : null);
   if (routineSrc) {
     if (iframe) iframe.src = routineSrc;
     if (masterFrame) masterFrame.src = routineSrc;
+    if (openHtmlBtn) openHtmlBtn.href = routineSrc;
   }
 
   if (data.ok && faults.length === 0) {

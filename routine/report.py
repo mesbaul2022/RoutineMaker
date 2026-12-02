@@ -2112,6 +2112,18 @@ footer {{
   margin-left: 0.5rem;
 }}
 
+.term-legend-sec {{
+  display: inline-block;
+  margin-left: 0.45rem;
+  padding: 0.08rem 0.42rem;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  background: #EDE9FE;
+  color: #5B21B6;
+  border: 1px solid #DDD6FE;
+}}
+
 /* ------------------------------------------------------------- Print Optimizations */
 @page {{
   size: landscape;
@@ -2757,17 +2769,28 @@ def _render_term_reference_section(problem: Problem, solution: Solution, batch_i
     )
 
     # Format Column 1: Courses (Theory & Sessional)
+    batch_obj = problem.batches.get(batch_id)
+    def _section_scope_tag(course_obj) -> str:
+        if not batch_obj or len(batch_obj.sections) <= 1 or not hasattr(course_obj, "active_sections"):
+            return ""
+        active = course_obj.active_sections(batch_obj)
+        if 0 < len(active) < len(batch_obj.sections):
+            return f" [Sec {'/'.join(active)} Only]"
+        return ""
+
     col1_parts = []
     if theory_courses:
         col1_parts.append("<div class='term-legend-subheading'>Theory Courses</div>")
         col1_parts.append("<div class='term-legend-list'>")
         for c in theory_courses:
             credit_info = f" ({c.credit:.2f} Cr.)" if getattr(c, "credit", None) else ""
+            sec_tag = _section_scope_tag(c)
             col1_parts.append(
                 f"<div class='term-legend-row'>"
                 f"<span class='term-legend-code'>{html.escape(c.code)}</span>"
                 f"<span class='term-legend-sep'>:</span>"
-                f"<span class='term-legend-name'>{html.escape(c.title)}{html.escape(credit_info)}</span>"
+                f"<span class='term-legend-name'>{html.escape(c.title)}{html.escape(credit_info)}"
+                f"{f'<span class=\"term-legend-sec\">{html.escape(sec_tag)}</span>' if sec_tag else ''}</span>"
                 f"</div>"
             )
         col1_parts.append("</div>")
@@ -2778,13 +2801,15 @@ def _render_term_reference_section(problem: Problem, solution: Solution, batch_i
         col1_parts.append("<div class='term-legend-list'>")
         for c in sessional_courses:
             credit_info = f" ({c.credit:.2f} Cr.)" if getattr(c, "credit", None) else ""
+            sec_tag = _section_scope_tag(c)
             clean_code = c.code.replace(" ", "").upper()
             display_code = "CSE 3200" if "3200" in clean_code else ("CSE 4000" if "4000" in clean_code else c.code)
             col1_parts.append(
                 f"<div class='term-legend-row'>"
                 f"<span class='term-legend-code sessional-code'>{html.escape(display_code)}</span>"
                 f"<span class='term-legend-sep'>:</span>"
-                f"<span class='term-legend-name'>{html.escape(c.title)}{html.escape(credit_info)}</span>"
+                f"<span class='term-legend-name'>{html.escape(c.title)}{html.escape(credit_info)}"
+                f"{f'<span class=\"term-legend-sec\">{html.escape(sec_tag)}</span>' if sec_tag else ''}</span>"
                 f"</div>"
             )
         col1_parts.append("</div>")

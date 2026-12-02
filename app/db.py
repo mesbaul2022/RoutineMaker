@@ -1,5 +1,6 @@
 """Database setup and SQLAlchemy models for Routine Maker."""
 
+from contextlib import closing
 from pathlib import Path
 from sqlalchemy import Boolean, Column, Float, ForeignKey, Integer, String, create_engine
 from sqlalchemy.orm import Session, declarative_base, relationship, sessionmaker
@@ -68,6 +69,8 @@ class Course(Base):
     credit = Column(Float, nullable=True, default=3.0)
     category = Column(String, nullable=True, default=None)  # "core", "optional_ii", "optional_iii"
     allowed_rooms = Column(String, nullable=True, default=None)  # comma-separated room IDs, or NULL for category default
+    section_allowed_rooms = Column(String, nullable=True, default=None)  # JSON dict {section: [room_id, ...]} or NULL
+    target_sections = Column(String, nullable=True, default=None)  # comma-separated section names (e.g. "A", "B", "A,B"), or NULL for default
     paired_course_id = Column(String, ForeignKey("courses.id"), nullable=True)
     teacher1_id = Column(String, ForeignKey("teachers.id"), nullable=True)
     teacher2_id = Column(String, ForeignKey("teachers.id"), nullable=True)
@@ -171,7 +174,8 @@ def ensure_department_exists(db: Session, raw_code: str, name: str | None = None
 def _migrate_schema():
     """Ensure newly added columns exist in SQLite and backfill from assignments."""
     import sqlite3
-    with sqlite3.connect(DB_PATH) as con:
+    target_db = Path(engine.url.database) if getattr(engine.url, "database", None) else DB_PATH
+    with closing(sqlite3.connect(target_db)) as con:
         cur = con.cursor()
 
         # App settings table
@@ -228,6 +232,10 @@ def _migrate_schema():
             cur.execute("ALTER TABLE courses ADD COLUMN teacher2_id TEXT")
         if "allowed_rooms" not in existing_cols:
             cur.execute("ALTER TABLE courses ADD COLUMN allowed_rooms TEXT DEFAULT NULL")
+        if "section_allowed_rooms" not in existing_cols:
+            cur.execute("ALTER TABLE courses ADD COLUMN section_allowed_rooms TEXT DEFAULT NULL")
+        if "target_sections" not in existing_cols:
+            cur.execute("ALTER TABLE courses ADD COLUMN target_sections TEXT DEFAULT NULL")
 
         # 3b. Course slot rules migration: add room_id column
         cur.execute("PRAGMA table_info(course_slot_rules)")
@@ -356,7 +364,7 @@ def _migrate_schema():
                 cur.execute("SELECT id FROM teachers WHERE id = ?", (tid,))
                 if not cur.fetchone():
                     cur.execute(
-                        "INSERT INTO teachers (id, full_name, short_code, department, status, max_periods_per_day) VALUES (?, ?, ?, ?, ?, ?)",
+                        "INSERT INTO teachers (id, full_name, short_code, department, status, max_periods_per_day, no_consecutive_classes) VALUES (?, ?, ?, ?, ?, ?, 0)",
                         (tid, tname, tcode, tdept, tstatus, tmax),
                     )
 
@@ -568,6 +576,43 @@ def _migrate_schema():
                         (tid, tname, tcode, tdept, tstatus, tmax),
                     )
             cur.execute("INSERT OR REPLACE INTO app_settings (key, value) VALUES ('iem_teachers_seeded_v1', '1')")
+
+        # 9. One-time backfill of target_sections for existing optional courses whose allowed slot rules
+        #    exclusively target a single section (so Sec A / Sec B electives stay isolated per section).
+        cur.execute("SELECT value FROM app_settings WHERE key = 'optional_target_sections_v1'")
+        if not cur.fetchone():
+            from routine.models import infer_sections_from_allowed_rules
+
+            cur.execute("SELECT id, sections FROM batches")
+            batch_secs_map = {
+                bid: [s.strip() for s in (secs or "").split(",") if s.strip()]
+                for bid, secs in cur.fetchall()
+            }
+            cur.execute(
+                "SELECT id, batch_id FROM courses WHERE category IN ('optional_ii', 'optional_iii') AND (target_sections IS NULL OR TRIM(target_sections) = '')"
+            )
+            for cid, bid in cur.fetchall():
+                b_secs = batch_secs_map.get(bid, ["A", "B"])
+                cur.execute(
+                    "SELECT section FROM course_slot_rules WHERE course_id = ? AND LOWER(COALESCE(rule_type, 'allowed')) = 'allowed'",
+                    (cid,),
+                )
+                rule_secs = [r[0] for r in cur.fetchall()]
+                inferred = infer_sections_from_allowed_rules(rule_secs, b_secs)
+                if inferred:
+                    target_str = ",".join(inferred)
+                    cur.execute("UPDATE courses SET target_sections = ? WHERE id = ?", (target_str, cid))
+                    placeholders = ",".join("?" for _ in inferred)
+                    allowed_upper = [s.upper() for s in inferred]
+                    cur.execute(
+                        f"DELETE FROM assignments WHERE course_id = ? AND UPPER(section) NOT IN ({placeholders})",
+                        (cid, *allowed_upper),
+                    )
+                    cur.execute(
+                        f"DELETE FROM scheduled_assignments WHERE batch_id = ? AND course_code = ? AND UPPER(section) NOT IN ({placeholders})",
+                        (bid, cid, *allowed_upper),
+                    )
+            cur.execute("INSERT OR REPLACE INTO app_settings (key, value) VALUES ('optional_target_sections_v1', '1')")
 
         con.commit()
 

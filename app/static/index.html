@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Source+Serif+4:opsz,wght@8..60,600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/style.css?v=3.8.1">
+  <link rel="stylesheet" href="/static/style.css?v=3.9.0">
 </head>
 <body>
   <!-- Navigation Header -->
@@ -1132,6 +1132,17 @@
               <option value="optional_iii">Optional-III Elective</option>
             </select>
           </div>
+          <div class="form-group" id="group-course-target-sections">
+            <label for="course-target-sections">Section Offering Scope</label>
+            <select id="course-target-sections">
+              <option value="">All Sections (Section A &amp; B)</option>
+              <option value="A">Section A Only</option>
+              <option value="B">Section B Only</option>
+            </select>
+            <div class="form-hint" id="course-target-sections-hint">
+              Restrict an optional/elective course to a specific section (e.g. Section A Only or Section B Only). Core courses normally run in all sections.
+            </div>
+          </div>
           <div class="form-group">
             <label for="course-kind">Course Type *</label>
             <select id="course-kind" required onchange="toggleCourseKindFields(true)">
@@ -1173,17 +1184,21 @@
                 <label style="font-weight: 600; font-size: 0.84rem; color: #1E293B; margin: 0; display: block;">Room Assignment Preference</label>
                 <span style="font-size: 0.74rem; color: #64748B;">Choose category default or assign specific room(s)</span>
               </div>
-              <div class="room-mode-toggle" style="display: inline-flex; background: #E2E8F0; padding: 3px; border-radius: 8px; gap: 3px;">
-                <button type="button" id="btn-room-mode-default" class="room-mode-btn active" onclick="setCourseRoomMode('default')" style="border: none !important; outline: none; background: #FFFFFF; color: #1E40AF; font-size: 0.78rem; font-weight: 700; padding: 0.38rem 0.8rem; border-radius: 6px; cursor: pointer; box-shadow: 0 1px 3px rgba(0,0,0,0.12); transition: all 0.15s ease;">🏢 All Category Rooms</button>
-                <button type="button" id="btn-room-mode-custom" class="room-mode-btn" onclick="setCourseRoomMode('custom')" style="border: none !important; outline: none; background: transparent; color: #475569; font-size: 0.78rem; font-weight: 700; padding: 0.38rem 0.8rem; border-radius: 6px; cursor: pointer; transition: all 0.15s ease;">🎯 Specific Room(s)</button>
+              <div class="room-mode-toggle" style="display: inline-flex; background: #E2E8F0; padding: 3px; border-radius: 8px; gap: 3px; flex-wrap: wrap;">
+                <button type="button" id="btn-room-mode-default" class="room-mode-btn active" onclick="setCourseRoomMode('default')" style="border: none !important; outline: none; background: #FFFFFF; color: #1E40AF; font-size: 0.76rem; font-weight: 700; padding: 0.36rem 0.7rem; border-radius: 6px; cursor: pointer; box-shadow: 0 1px 3px rgba(0,0,0,0.12); transition: all 0.15s ease;">🏢 Auto (Category)</button>
+                <button type="button" id="btn-room-mode-custom" class="room-mode-btn" onclick="setCourseRoomMode('custom')" style="border: none !important; outline: none; background: transparent; color: #475569; font-size: 0.76rem; font-weight: 700; padding: 0.36rem 0.7rem; border-radius: 6px; cursor: pointer; transition: all 0.15s ease;">🎯 Specific Room(s)</button>
+                <button type="button" id="btn-room-mode-persec" class="room-mode-btn" onclick="setCourseRoomMode('per_section')" style="border: none !important; outline: none; background: transparent; color: #475569; font-size: 0.76rem; font-weight: 700; padding: 0.36rem 0.7rem; border-radius: 6px; cursor: pointer; transition: all 0.15s ease;">🔀 Per-Section Room(s)</button>
               </div>
             </div>
 
             <div id="room-mode-default-desc" style="font-size: 0.78rem; color: #475569; line-height: 1.45; background: #FFFFFF; padding: 0.5rem 0.65rem; border-radius: 6px; border: 1px dashed #CBD5E1;">
-              Default: The routine engine uses section homerooms for theory classes and matches software labs dynamically across departmental labs.
+              Auto (No specific room locked): The scheduler picks feasible category classrooms (gently preferring section homerooms when available) or departmental labs automatically. Choose <b>Specific Room(s)</b> to share the same room across both sections (e.g. CSE Room 105), or <b>Per-Section Room(s)</b> to pick same/different rooms per section.
             </div>
 
             <div id="room-mode-custom-container" style="display: none; margin-top: 0.5rem;">
+              <div id="course-persec-room-tabs" style="display: none; margin-bottom: 0.5rem; gap: 0.4rem; flex-wrap: wrap; align-items: center;">
+                <!-- Populated dynamically when Per-Section mode is active -->
+              </div>
               <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.45rem; flex-wrap: wrap; gap: 0.35rem;">
                 <span id="course-specific-rooms-heading" style="font-size: 0.78rem; font-weight: 600; color: #334155;">Available Category Rooms:</span>
                 <div style="display: flex; gap: 0.35rem;">
@@ -1485,7 +1500,15 @@
               </div>
             </div>
           </div>
-          <div class="avail-stats-box" style="gap: 1rem;">
+          <div class="avail-stats-box" style="gap: 0.9rem; flex-wrap: wrap;">
+            <div class="avail-stat-item">
+              <span class="avail-stat-label">Offered In</span>
+              <select id="course-avail-target-sections" onchange="onCourseAvailTargetSectionsChange()" style="font-size: 0.82rem; padding: 0.25rem 0.5rem; height: auto;">
+                <option value="">All Sections</option>
+                <option value="A">Section A Only</option>
+                <option value="B">Section B Only</option>
+              </select>
+            </div>
             <div class="avail-stat-item">
               <span class="avail-stat-label" id="modal-course-avail-scope-label">Section Scope</span>
               <select id="course-avail-section-select" onchange="onCourseAvailSectionChange()" style="font-size: 0.82rem; padding: 0.25rem 0.5rem; height: auto;">
@@ -2265,6 +2288,6 @@
     <span id="toast-message">Notification</span>
   </div>
 
-  <script src="/static/app.js?v=3.8.2"></script>
+  <script src="/static/app.js?v=3.9.2"></script>
 </body>
 </html>

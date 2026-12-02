@@ -19,7 +19,7 @@
    - 3.5 [Faculty Management & Manual Slot Flexibility (`Teachers` — Constraint 1, Flagged `H10`/`S10` & `H12`/`S11`)](#35-faculty-management--manual-slot-flexibility-teachers--constraint-1-flagged-h10s10--h12s11)
    - 3.6 [Course Room Preferences, Hierarchical Slot + Room Pinning (`Courses` — Constraint 3 / H11)](#36-course-room-preferences-hierarchical-slot--room-pinning-courses--constraint-3--h11)
    - 3.7 [Dynamic Term Status Control (`ON` vs `OFF`) & Resource Refresh](#37-dynamic-term-status-control-on-vs-off--resource-refresh)
-   - 3.8 [Course Assignment, Co-Teaching & Batch Scoping (`Assignments` — H8)](#38-course-assignment-co-teaching--batch-scoping-assignments--h8)
+   - 3.8 [Course Assignment, Section Offering Scope & Batch Scoping (`Assignments` — H8)](#38-course-assignment-section-offering-scope--batch-scoping-assignments--h8)
    - 3.9 [Master Routine, Concurrent Multi-Group Lab Rendering & Multi-Perspective Views (`Master Routine`)](#39-master-routine-concurrent-multi-group-lab-rendering--multi-perspective-views-master-routine)
    - 3.10 [Incremental / Freeze Routine Generation & Diagnostics (`Generate`)](#310-incremental--freeze-routine-generation--diagnostics-generate)
    - 3.11 [Project & Thesis (`CSE 3200` / `CSE 4000`) & Joint Seminar (`CSE 3230`)](#311-project--thesis-cse-3200--cse-4000--joint-seminar-cse-3230)
@@ -28,7 +28,7 @@
    - 4.2 [Domain Pruning, Decision Variables & $O(1)$ Coverage Indexing](#42-domain-pruning-decision-variables--o1-coverage-indexing)
    - 4.3 [All Hard Constraints & Pins (`H0`–`H13` & `Freeze`)](#43-all-hard-constraints--pins-h0h13--freeze)
    - 4.4 [Academic & Domain Event Compilation Rules](#44-academic--domain-event-compilation-rules)
-   - 4.5 [All Soft Constraints (`S1`–`S11`) & Objective Function](#45-all-soft-constraints-s1s11--objective-function)
+   - 4.5 [All Soft Constraints (`S1`–`S12`) & Objective Function](#45-all-soft-constraints-s1s12--objective-function)
    - 4.6 [Three-Stage Warm-Start Solving Pipeline](#46-three-stage-warm-start-solving-pipeline)
    - 4.7 [Exact Pre-Solve Validator & Root-Cause Ablation Engine](#47-exact-pre-solve-validator--root-cause-ablation-engine)
    - 4.8 [Independent Zero-Trust Verification Auditor](#48-independent-zero-trust-verification-auditor)
@@ -47,7 +47,7 @@ Key capabilities handled natively:
 - **Project-Tailored Home Dashboard & Onboarding**: Landing portal (`🏠 Home`) displaying live active terms, department schedule topology, resource KPIs, and a 5-step quick-start guide for first-time coordinators.
 - **Flexible Bulk Data Import/Export (`Bulk I/O`)**: Multi-sheet Excel Master Workbook (`.xlsx`) with auto-generated `Instructions` documentation tabs and per-entity `.xlsx`/`.csv` import/export pipelines (`app/bulk_io.py`) for **Teachers**, **Courses**, and **Rooms & Labs**.
 - **Customizable Department Time Grid (`Time Slots`)**: Persistent UI and API customizer (`AppSetting` key `time_grid`) configuring daily start times, period length, periods per day, lab block length, working days, and named breaks (Snack/Lunch) with live timeline preview.
-- **Granular Room Assignment Preferences**: Dedicated `Rooms & Labs` manager plus course-level selection between **`All Category Rooms`** and custom **`Specific Room(s)`** (`Course.allowed_rooms`) for both theory classrooms and departmental labs.
+- **Granular 3-Mode Room Assignment Preferences**: Dedicated `Rooms & Labs` manager plus course-level switching between **`Auto (Category)`** (dynamic category pool with soft theory homeroom preference `S12`), **`Specific Room(s)`** (`Course.allowed_rooms` — allowing Section A & B to share a single room like `CSE Room 105`), and **`Per-Section Room(s)`** (`Course.section_allowed_rooms` — assigning distinct custom rooms to `Sec A` vs `Sec B`).
 - **Course, Section & Group-Level Slot + Target Room Pinning (`Constraint 3` / `H11`)**: Interactive weekly grid and rule builder allowing fixed/blocked slots optionally scoped to **`All Sections & Groups`**, **`Section A` / `Section B`**, or **1.5-credit lab groups (`Group A1`, `Group A2`, `Group B1`, `Group B2`)**, paired with an optional target room selector (`CourseSlotRule.room_id`).
 - **Concurrent Multi-Group Lab Cell Rendering**: Timetable cells stack multiple distinct lab courses or rooms running simultaneously for different groups of the same section (e.g., `CSE1204 (B1)` in `CSE Lab 107` and `CSE1206 (B2)` in `CSE Lab 104` in Monday `P7–P9`) inside both Section timetables and the Master Batches view.
 - **Constraint 1 (`H7`)**: Per-teacher daily/weekly slot unavailability matrices plus full-week `on_leave` blocking.
@@ -107,16 +107,16 @@ graph TD
 
 Timetable generation executes through a deterministic pipeline orchestrated by [`generate_routine`](app/main.py#L1769-L1927):
 
-1. **Department Schedule & Resource Setup**: Configure working days, period durations, and break boundaries in SQLite (`AppSetting` key `time_grid`, [`get_db_time_grid_config`](app/db.py#L672-L689)), and populate [`Teacher`](app/db.py#L18-L29), [`Room`](app/db.py#L32-L38), and [`Course`](app/db.py#L56-L78) rows manually or via Excel/CSV upload ([`app/bulk_io.py`](app/bulk_io.py)).
-2. **Faculty Availability & Course Constraints**: Define teacher unavailability ([`TeacherUnavailable`](app/db.py#L94-L101)) and course/section/group slot + optional room rules ([`CourseSlotRule`](app/db.py#L104-L116)), plus optional course-specific rooms (`Course.allowed_rooms`).
-3. **Term Activation & Teacher Assignments**: Only batches toggled `status='on'` are compiled into active scheduling events. Turning any batch `'off'` via [`update_batch_status`](app/main.py#L1401-L1424) deletes its `ScheduledAssignment` records immediately so classrooms, labs, and teachers become free. Assigning `teacher1_id` / `teacher2_id` activates elective (`optional_ii` / `optional_iii`) offerings.
-4. **Dynamic Domain Compilation**: [`load_problem_from_db`](app/db_loader.py#L176-L420) builds the configured [`TimeGrid`](app/db_loader.py#L108-L120) and compiles active rows into [`Problem`](routine/models.py#L139-L311), [`Course`](routine/models.py#L45-L84), and [`Event`](routine/models.py#L88-L135) objects via [`_build_events`](app/db_loader.py#L423-L725), resolving Constraint 1, hierarchical Group $\to$ Section $\to$ Course Constraint 3 rules, and per-slot target room bindings (`slot_room_rules`).
-5. **Exact Mathematical Pre-Validation**: [`validate_db_problem`](app/db_loader.py#L947-L1320) runs 8 soundness checks—including fixed single-slot room (`H3`), teacher (`H2`), and cohort (`H1`) collision checks, Kuhn bipartite matchings ([`_has_bipartite_matching`](app/db_loader.py#L755-L772)) for `H4`, `H12`, & `H13`, and an exact per-day bitmask + cross-day dynamic programming capacity proof ([`_max_teacher_capacity_under_h4_h10`](app/db_loader.py#L775-L945)).
+1. **Department Schedule & Resource Setup**: Configure working days, period durations, and break boundaries in SQLite (`AppSetting` key `time_grid`, [`get_db_time_grid_config`](app/db.py#L805-L822)), and populate [`Teacher`](app/db.py#L19-L31), [`Room`](app/db.py#L34-L40), and [`Course`](app/db.py#L58-L82) rows manually or via Excel/CSV upload ([`app/bulk_io.py`](app/bulk_io.py)).
+2. **Faculty Availability & Course Constraints**: Define teacher unavailability ([`TeacherUnavailable`](app/db.py#L98-L105)) and course/section/group slot + optional room rules ([`CourseSlotRule`](app/db.py#L108-L120)), plus optional shared (`Course.allowed_rooms`) or per-section (`Course.section_allowed_rooms`) specific rooms.
+3. **Term Activation & Teacher Assignments**: Only batches toggled `status='on'` are compiled into active scheduling events. Turning any batch `'off'` via [`update_batch_status`](app/main.py#L1544-L1566) deletes its `ScheduledAssignment` records immediately so classrooms, labs, and teachers become free. Assigning `teacher1_id` / `teacher2_id` activates elective (`optional_ii` / `optional_iii`) offerings.
+4. **Dynamic Domain Compilation**: [`load_problem_from_db`](app/db_loader.py#L182-L444) builds the configured [`TimeGrid`](app/db_loader.py#L137-L179) and compiles active rows into [`Problem`](routine/models.py#L294-L464), [`Course`](routine/models.py#L48-L101), and [`Event`](routine/models.py#L239-L290) objects via [`_build_events`](app/db_loader.py#L447-L785), resolving Constraint 1, hierarchical Group $\to$ Section $\to$ Course Constraint 3 rules, custom/per-section room assignments, and per-slot target room bindings (`slot_room_rules`).
+5. **Exact Mathematical Pre-Validation**: [`validate_db_problem`](app/db_loader.py#L980-L1306) runs 8 soundness checks—including [`find_fixed_slot_collisions`](routine/models.py#L488-L606) covering single-slot pins, saturated co-taught multi-slot fixed bundles, and frozen placements (`H3` room, `H2` teacher, and `H1` cohort collisions), Kuhn bipartite matchings ([`_has_bipartite_matching`](app/db_loader.py#L788-L805)) for `H4`, `H12`, & `H13`, and an exact per-day bitmask + cross-day dynamic programming capacity proof ([`_max_teacher_capacity_under_h4_h10`](app/db_loader.py#L808-L977)).
 6. **Incremental Freeze Pinning & Staged CP-SAT Solve**:
-   - In **Incremental Mode**, prior placements for selected frozen batches are loaded from `scheduled_assignments` ([`get_saved_placements_map`](app/db.py#L622-L632)) and locked via [`_c_freeze`](routine/scheduler.py#L390-L410). In **Full Generation Mode**, all old `scheduled_assignments` rows are cleared prior to saving.
-   - [`solve_routine`](routine/scheduler.py#L912-L997) executes Phase 1 (feasibility), Phase 1b (lab-spread & room-priority warm polish), and Phase 2 (full 11-term objective optimization).
-7. **Failure Diagnostics (if unsolvable)**: [`diagnose_infeasibility`](routine/scheduler.py#L1062-L1297) runs direct `H2` fixed-slot pin collision detection and controlled relaxation probes ([`_quick_phase1_ok`](routine/scheduler.py#L1018-L1059), checking `skip_h10+skip_h12+skip_h13` before blaming daily/consecutive caps) to pinpoint the exact frozen batch, slot collision, overloaded teacher (`H10`/`H12`/`H13`), Constraint 3 rule, Constraint 1 rule, or `H9` conflict.
-8. **Zero-Trust Verification & Output Rendering**: [`verify`](tools/verify.py#L26-L306) independently audits `H0`–`H13`, after which assignments save to `scheduled_assignments` and render to [`out/routine.html`](out/routine.html) and [`out/routine.csv`](out/routine.csv) via [`routine/report.py`](routine/report.py).
+   - In **Incremental Mode**, prior placements for selected frozen batches are loaded from `scheduled_assignments` ([`get_saved_placements_map`](app/db.py#L682-L692)) and locked via [`_c_freeze`](routine/scheduler.py#L365-L385). In **Full Generation Mode**, all old `scheduled_assignments` rows are cleared prior to saving.
+   - [`solve_routine`](routine/scheduler.py#L903-L988) executes Phase 1 (feasibility), Phase 1b (lab-spread & room-priority warm polish), and Phase 2 (full 12-term objective optimization including soft `homeroom_preference` `S12`).
+7. **Failure Diagnostics (if unsolvable)**: [`diagnose_infeasibility`](routine/scheduler.py#L1048-L1269) runs [`find_fixed_slot_collisions`](routine/models.py#L488-L606) for direct & saturated co-taught fixed-slot collisions and controlled relaxation probes ([`_quick_phase1_ok`](routine/scheduler.py#L1007-L1045), checking `skip_h10+skip_h12+skip_h13` before blaming daily/consecutive caps) to pinpoint the exact frozen batch, slot collision, overloaded teacher (`H10`/`H12`/`H13`), Constraint 3 rule, Constraint 1 rule, or `H9` conflict.
+8. **Zero-Trust Verification & Output Rendering**: [`verify`](tools/verify.py#L26-L305) independently audits `H0`–`H13`, after which assignments save to `scheduled_assignments` and render to [`out/routine.html`](out/routine.html) and [`out/routine.csv`](out/routine.csv) via [`routine/report.py`](routine/report.py).
 
 ---
 
@@ -148,16 +148,16 @@ Opening [http://localhost:8000](http://localhost:8000/) takes the user to **`�
 
 ### 3.2 Flexible Bulk Import / Export Hub & Input Formats (`Bulk I/O`)
 
-Manual one-by-one entry for an entire department (50+ teachers, ~100 courses, 20+ rooms) is tedious. Implemented in [`app/bulk_io.py`](app/bulk_io.py) and exposed via [`app/main.py`](app/main.py#L1678-L1754), the **Bulk I/O** system provides:
+Manual one-by-one entry for an entire department (50+ teachers, ~100 courses, 20+ rooms) is tedious. Implemented in [`app/bulk_io.py`](app/bulk_io.py) and exposed via [`app/main.py`](app/main.py#L1821-L1895), the **Bulk I/O** system provides:
 - **Downloadable Blank/Sample Templates**: Pre-styled `.xlsx` workbooks (including a dedicated `Instructions (...)` documentation worksheet and required-column color highlights) and clean `.csv` templates.
 - **Live Database Export**: Export current live Teachers, Courses (all terms or filtered by batch), Rooms, or an **All-in-One Master Workbook (`.xlsx`)** containing synchronized `Overview & Guide`, `Rooms`, `Teachers`, and `Courses` sheets.
-- **Idempotent Upsert Importing**: Uploading matches existing records case-insensitively by key identifier (`short_code` / slug for Teachers, uppercase `course_code` for Courses, uppercase `room_code` for Rooms), updating existing entries or creating new ones without duplicating records. Header normalization ([`_normalize_key`](app/bulk_io.py#L652-L657)) strips `*`, parentheses, slashes, and hyphens so flexible header spelling works seamlessly.
-- **Strict Dependency Sequencing in Master Workbook Imports**: [`import_all_in_one_workbook`](app/bulk_io.py#L1037-L1062) always processes sheets in order **`Rooms` $\to$ `Teachers` $\to$ `Courses`**, and automatically runs `_sync_course_assignments` so teacher assignments immediately populate the `assignments` matrix.
+- **Idempotent Upsert Importing**: Uploading matches existing records case-insensitively by key identifier (`short_code` / slug for Teachers, uppercase `course_code` for Courses, uppercase `room_code` for Rooms), updating existing entries or creating new ones without duplicating records. Header normalization ([`_normalize_key`](app/bulk_io.py#L733-L738)) strips `*`, parentheses, slashes, and hyphens so flexible header spelling works seamlessly.
+- **Strict Dependency Sequencing in Master Workbook Imports**: [`import_all_in_one_workbook`](app/bulk_io.py#L1152-L1177) always processes sheets in order **`Rooms` $\to$ `Teachers` $\to$ `Courses`**, and automatically runs `_sync_course_assignments` so teacher assignments immediately populate the `assignments` matrix.
 
 #### Input Format Specification for Fresh Users
 
 ##### 1. Teachers Format (`Teachers` sheet or `teachers.csv` / `teachers.xlsx`)
-Defined in [`TEACHER_COLUMNS`](app/bulk_io.py#L76-L107) and imported via [`import_teachers_data`](app/bulk_io.py#L728-L809):
+Defined in [`TEACHER_COLUMNS`](app/bulk_io.py#L85-L122) and imported via [`import_teachers_data`](app/bulk_io.py#L809-L902):
 
 | Column Header | Req. | Accepted Values / Format | Description & Example |
 |:---|:---:|:---|:---|
@@ -169,7 +169,7 @@ Defined in [`TEACHER_COLUMNS`](app/bulk_io.py#L76-L107) and imported via [`impor
 | `No Consecutive Classes` | No | `Yes`/`ON` or `No`/`OFF` | `Yes`/`ON` forbids consecutive same/different-course classes (`H10` strict, `S10` disabled); `No`/`OFF` allows both and prioritizes same-course back-to-back (`S10`). Default: `No` |
 
 ##### 2. Courses Format (`Courses` sheet or `courses.csv` / `courses.xlsx`)
-Defined in [`COURSE_COLUMNS`](app/bulk_io.py#L109-L176) and imported via [`import_courses_data`](app/bulk_io.py#L812-L974):
+Defined in [`COURSE_COLUMNS`](app/bulk_io.py#L124-L197) and imported via [`import_courses_data`](app/bulk_io.py#L905-L1089):
 
 | Column Header | Req. | Accepted Values / Format | Description & Example |
 |:---|:---:|:---|:---|
@@ -179,14 +179,15 @@ Defined in [`COURSE_COLUMNS`](app/bulk_io.py#L109-L176) and imported via [`impor
 | `Course Type *` | **Yes** | `Theory` or `Sessional` | Accepts `Theory` or `Sessional` / `Lab` |
 | `Credit` | No | `3.0`, `2.0`, `1.5`, `0.75` | `0.75` configures bi-weekly alternating lab blocks; default `3.0` (theory) / `1.5` (sessional) |
 | `Required Room Kind` | No | `theory`, `cse_lab`, `hardware_lab_107`, `hardware_lab_108`, `seminar_501`, `chem_lab`, `phy_lab`, `hum_lab`, `ece_lab`, `eee_lab`, `mecha_lab`, `no_room` | Room pool category (`ROOM_KIND_NORMALIZATION` also accepts aliases like `seminar`, `hardware_lab`, `none`) |
-| `Allowed Specific Rooms` | No | Comma-separated Room Codes (or blank) | Optional override list, e.g., `CSE-101, CSE-102` or `CSE-103, CSE-104` |
-| `Course Category` | No | `Core Course`, `Optional II`, `Optional III` | Electives (`Optional II`/`III`) only schedule when at least 1 teacher is assigned |
+| `Allowed Specific Rooms` | No | Shared list (`CSE-105`) OR Per-section map (`A:CSE-105; B:CSE-306`) or blank | Optional override list (blank = dynamic category pool with soft theory homeroom preference `S12`). Per-section mappings persist in `section_allowed_rooms`. |
+| `Course Category` | No | `Core Course`, `Optional II`, `Optional III` | Electives (`Optional II`/`III`) only schedule when at least 1 teacher is assigned (`_parse_course_category` accepts both `II`/`III` and `2`/`3`) |
+| `Target Sections` | No | `A`, `B`, `A, B`, or blank | Restricts course offering to specific section(s) (e.g. `B` for Section B Only); blank uses all batch sections (or slot-rule inference for optionals) |
 | `Periods Per Week` | No | Integer (`2` or `3`) | Theory meetings per week (default `3`); leave blank for Sessional courses |
 | `Teacher 1 (Short Code)` | No | Existing Teacher Short Code / Name / ID | Primary lecturer or 1st lab instructor, e.g., `IH` |
 | `Teacher 2 (Short Code)` | No | Existing Teacher Short Code / Name / ID | Theory co-teacher or 2nd lab instructor, e.g., `BS` |
 
 ##### 3. Classrooms & Labs Format (`Rooms` sheet or `rooms.csv` / `rooms.xlsx`)
-Defined in [`ROOM_COLUMNS`](app/bulk_io.py#L178-L209) and imported via [`import_rooms_data`](app/bulk_io.py#L977-L1034):
+Defined in [`ROOM_COLUMNS`](app/bulk_io.py#L199-L234) and imported via [`import_rooms_data`](app/bulk_io.py#L1092-L1149):
 
 | Column Header | Req. | Accepted Values / Format | Description & Example |
 |:---|:---:|:---|:---|
@@ -202,16 +203,16 @@ Defined in [`ROOM_COLUMNS`](app/bulk_io.py#L178-L209) and imported via [`import_
 
 ### 3.3 Department Class Time Slots & Schedule Customizer (`Time Slots`)
 
-Departmental timings are no longer hard-coded. Implemented across [`routine/timegrid.py`](routine/timegrid.py#L210-L355), [`app/db.py`](app/db.py#L672-L714), and [`app/main.py`](app/main.py#L467-L521), administrators can open **`⏰ Time Slots`** to customize:
+Departmental timings are no longer hard-coded. Implemented across [`routine/timegrid.py`](routine/timegrid.py#L241-L386), [`app/db.py`](app/db.py#L805-L847), and [`app/main.py`](app/main.py#L512-L565), administrators can open **`⏰ Time Slots`** to customize:
 - **Day Start Time** (default `08:00 AM`), **Class Duration** (`50` min), **Classes per Day** (`9`, `P1`–`P9`), and **Lab Session Length** (`3` contiguous periods).
 - **Institutional Working Days**: Toggle any subset of days (`Sunday`–`Thursday` by default).
 - **Named Breaks (Academic Block Cutters)**: Add, edit duration, or remove breaks after specific periods (default: `Snack break` 10 min after `P3`, `Lunch & prayer` 80 min after `P6`). Every break partitions the daily timeline into contiguous teaching blocks that 3-period sessional labs cannot cross (`H6`).
-- **Live Daily Timeline Preview & Persistence**: Edits trigger [`POST /api/time-grid/preview`](app/main.py#L500-L508) (`compute_time_grid_details`) to preview total teaching hours, break totals, day end time, and which blocks fit 3-period labs before saving to `app_settings` (`POST /api/time-grid`) or restoring institutional defaults via **Reset to Default** (`POST /api/time-grid/reset`).
+- **Live Daily Timeline Preview & Persistence**: Edits trigger [`POST /api/time-grid/preview`](app/main.py#L545-L552) (`compute_time_grid_details`) to preview total teaching hours, break totals, day end time, and which blocks fit 3-period labs before saving to `app_settings` (`POST /api/time-grid`) or restoring institutional defaults via **Reset to Default** (`POST /api/time-grid/reset`).
 
 ---
 
 ### 3.4 Classrooms & Laboratories Facility Manager (`Rooms & Labs`)
-Managed in **`🏫 Rooms & Labs`** and backed by [`/api/rooms`](app/main.py#L1600-L1670), all physical rooms are automatically classified ([`_categorize_room`](app/main.py#L1590-L1597)) into three clean hierarchies:
+Managed in **`🏫 Rooms & Labs`** and backed by [`/api/rooms`](app/main.py#L1743-L1812), all physical rooms are automatically classified ([`_categorize_room`](app/main.py#L1732-L1739)) into three clean hierarchies:
 1. **Theory Classrooms** (`theory`, `seminar_501`): e.g., `CSE-101`, `CSE-102`, `CSE-105`, `CSE-306`, `CSE-401`, `CSE-402`, `CSE-501`, `CSE-502` (capacity `70`).
 2. **Departmental Labs**:
    - *Software Labs* (`cse_lab`): `CSE-103`, `CSE-104`, `CSE-201`, `CSE-202`, `CSE-305` (plus dual-use backup `CSE-306` penalized by `S9` overflow).
@@ -221,10 +222,10 @@ Managed in **`🏫 Rooms & Labs`** and backed by [`/api/rooms`](app/main.py#L160
 ---
 
 ### 3.5 Faculty Management & Manual Slot Flexibility (`Teachers` — Constraint 1, Flagged `H10`/`S10` & `H12`/`S11`)
-- **Dynamic Academic Departments (`🏛️ Departments` & Inline Quick-Add)**: Managed in SQLite [`Department`](app/db.py#L140-L145) and exposed via [`GET/POST/DELETE /api/departments`](app/main.py#L557-L627). Includes all standard engineering & service departments (`CSE`, `CHEM`, `ECE`, `EEE`, `HUM`, `IEM`, `MATH`, `ME`, `PHY`), supports adding new custom departments directly from the **Teachers** toolbar or inline inside the **Add / Edit Teacher** modal (`+ Add Dept`), and protects core `CSE` and in-use departments (`teacher_count > 0`) from accidental deletion. Filter pills and colored department badges update automatically across the UI and generated HTML routine ([`routine/report.py#L461-L505`](routine/report.py#L461-L505)).
-- **Teacher Profiles & Daily Ceilings**: Managed in [`Teacher`](app/db.py#L18-L30) with `short_code`, `department`, `status` (`active` or `on_leave`), `no_consecutive_classes` (`False` / `True`), and `max_periods_per_day` (soft threshold used in `S4` and hard weekly upper bound `max_periods_per_day * n_days`).
+- **Dynamic Academic Departments (`🏛️ Departments` & Inline Quick-Add)**: Managed in SQLite [`Department`](app/db.py#L143-L148) and exposed via [`GET/POST/DELETE /api/departments`](app/main.py#L579-L648). Includes all standard engineering & service departments (`CSE`, `CHEM`, `ECE`, `EEE`, `HUM`, `IEM`, `MATH`, `ME`, `PHY`), supports adding new custom departments directly from the **Teachers** toolbar or inline inside the **Add / Edit Teacher** modal (`+ Add Dept`), and protects core `CSE` and in-use departments (`teacher_count > 0`) from accidental deletion. Filter pills and colored department badges update automatically across the UI and generated HTML routine (`routine/report.py`).
+- **Teacher Profiles & Daily Ceilings**: Managed in [`Teacher`](app/db.py#L19-L31) with `short_code`, `department`, `status` (`active` or `on_leave`), `no_consecutive_classes` (`False` / `True`), and `max_periods_per_day` (soft threshold used in `S4` and hard weekly upper bound `max_periods_per_day * n_days`).
 - **Per-Teacher Consecutive Classes Flag (`ON` vs `OFF`)**:
-  - Toggleable directly from the **`Consecutive Classes Flag`** column in the Teachers table (`PATCH /api/teachers/{teacher_id}/consecutive-flag`), via the checkbox in the **Add / Edit Teacher** modal, or in bulk via the **`No Consecutive Classes`** column in Excel/CSV import/export ([`app/bulk_io.py#L107-L112`](app/bulk_io.py#L107-L112)).
+  - Toggleable directly from the **`Consecutive Classes Flag`** column in the Teachers table (`PATCH /api/teachers/{teacher_id}/consecutive-flag`), via the checkbox in the **Add / Edit Teacher** modal, or in bulk via the **`No Consecutive Classes`** column in Excel/CSV import/export ([`app/bulk_io.py#L114-L120`](app/bulk_io.py#L114-L120)).
   - **Flag `ON` (`🔒 Flag ON · No Consec.`)**: Teacher is prohibited by Hard Constraint `H10` from having ANY consecutive separate classes (whether same course or different courses), and Soft Constraint `S10` (`same_course_consecutive`) is turned OFF for them. Displayed with a `🚫 No Consec.` badge on the Master Routine and `🚫 No Consecutive Classes` on individual faculty cards.
   - **Flag `OFF` (`⚡ Flag OFF · Flexible`)**: Teacher can take consecutive classes of both same and different courses (`H10` not applied), while Soft Constraint `S10` (`-30` bonus) actively encourages scheduling back-to-back Section A & B lectures of the same course whenever possible.
 - **Constraint 1 (Manual Slot Unavailability)**:
@@ -243,33 +244,38 @@ Managed in **`🏫 Rooms & Labs`** and backed by [`/api/rooms`](app/main.py#L160
 
 Two major enhancements give coordinators pinpoint control over classrooms and lab groups:
 
-1. **Course-Level Specific Room Assignment (`Room Assignment Preference`)**:
-   - Inside the **Add / Edit Course** modal (`Course.allowed_rooms`), coordinators can switch between:
-     - **`🏢 All Category Rooms`**: Uses standard KUET CSE rules (section homerooms for theory; full departmental pool `CSE-103..305` for software labs; designated room for specialized labs).
-     - **`🎯 Specific Room(s)`**: Displays multi-select room checkboxes filtered to the selected category (with **`Select All`**, **`Clear All`**, and **`Show All Rooms`** cross-category toggle) so users can restrict any theory or lab course to specific rooms (e.g., `CSE1203` $\to$ `CSE-101, CSE-102` or `CSE1206` $\to$ `CSE-103, CSE-104`).
-   - Enforced at highest priority in [`Problem.feasible_rooms`](routine/models.py#L179-L207) and audited by [`tools/verify.py#L55-L58`](tools/verify.py#L55-L58).
+1. **3-Mode Course Room Assignment (`Room Assignment Preference`)**:
+   - Inside the **Add / Edit Course** modal (`Course.allowed_rooms` & `Course.section_allowed_rooms`), coordinators can switch between:
+     - **`🏢 Auto (Category)`**: Dynamically schedules across all physical rooms matching the course's `room_kind` (for theory courses, section homerooms in `DEFAULT_HOME_ROOMS` act only as a gentle soft preference `S12`, never causing hard infeasibility if a section's homeroom is busy; departmental software labs use the full pool `CSE-103..306`).
+     - **`🎯 Specific Room(s)`**: Restricts all offered sections of the course to chosen room(s) (with **`Select All`**, **`Clear All`**, and **`Show All Rooms`** cross-category toggle)—supporting both multi-room pools (e.g., `CSE-103, CSE-104`) and single shared rooms (e.g., assigning **both Section A and Section B** of Term `2-2` theory courses to **`CSE Room 105`**).
+     - **`🔀 Per-Section Room(s)`**: Lets coordinators configure independent room sets per section (`Sec A` vs `Sec B`) via section tabs—supporting both identical (e.g., `Sec A: CSE-105; Sec B: CSE-105`) and distinct (e.g., `Sec A: CSE-105; Sec B: CSE-306`) classroom mappings, persisted in SQLite (`Course.section_allowed_rooms`) and editable in Bulk Excel/CSV (`A:CSE-105; B:CSE-306`).
+   - Enforced at highest priority in [`Problem.feasible_rooms`](routine/models.py#L328-L442) and audited by [`tools/verify.py#L49-L91`](tools/verify.py#L49-L91).
 
 2. **Hierarchical Slot Availability & Per-Rule Target Room Pinning (`Manage Course Slot Availability & Fixed Slots`)**:
-   - Stored in [`CourseSlotRule`](app/db.py#L104-L116) with `day`, `periods`, `rule_type` (`"allowed"` / `"blocked"`), `section` scope, and optional `room_id`.
+   - Stored in [`CourseSlotRule`](app/db.py#L108-L120) with `day`, `periods`, `rule_type` (`"allowed"` / `"blocked"`), `section` scope, and optional `room_id`.
    - **Three-Level Scope Targeting**:
      - **Course-Wide**: `All Sections & Groups` (`section = None`).
-     - **Section-Specific**: `Section A` or `Section B` — ideal for pinning theory sections to distinct slots and rooms (e.g. `Sec A` Sunday `P1` in `CSE Room 101`; `Sec B` Sunday `P2` in `CSE Room 102`).
+     - **Section-Specific**: `Section A` or `Section B` — ideal for pinning theory sections to distinct slots and rooms (e.g. `Sec A` Sunday `P1` in `CSE Room 105`; `Sec B` Sunday `P2` in `CSE Room 306`).
      - **Group-Level for 1.5-Credit Labs**: For `sessional` courses (`1.5` cr / `3.0` cr), the Section / Group Scope selector exposes **`Group A1`**, **`Group A2`**, **`Group B1`**, and **`Group B2`**, allowing each group to be pinned to its own block and specific laboratory room (e.g. `CSE1204 Group B1` $\to$ Monday `P7–P9` in `CSE Lab 107`, `CSE1206 Group B2` $\to$ Monday `P7–P9` in `CSE Lab 104`).
    - **Rule Precedence & Automatic Sync Relaxation**:
-     - During compilation ([`_apply_course_slot_rules`](app/db_loader.py#L637-L706)), precedence resolves strictly from most specific to broadest: **Group Rule (`A1`/`A2`/`B1`/`B2`) $\to$ Section Rule (`A`/`B`) $\to$ Course-Wide Rule**.
-     - In [`_c_sync_group_labs`](routine/scheduler.py#L345-L359), if sibling groups of the same section carry disjoint `allowed_slots` or conflicting `blocked_slots`, `H9` simultaneous-group locking is automatically waived so independent group pins never cause artificial infeasibility.
-   - **Paired 0.75-Credit Labs**: Mutually paired courses (e.g. `CHEM1208`, `HUM1108`/`PHY1108`, `CSE3106`/`CSE3120`) automatically intersect `allowed_slots` and union `blocked_slots` ([`app/db_loader.py#L710-L724`](app/db_loader.py#L710-L724)).
+     - During compilation ([`_apply_course_slot_rules`](app/db_loader.py#L686-L765)), precedence resolves strictly from most specific to broadest: **Group Rule (`A1`/`A2`/`B1`/`B2`) $\to$ Section Rule (`A`/`B`) $\to$ Course-Wide Rule**.
+     - In [`_c_sync_group_labs`](routine/scheduler.py#L285-L352), if sibling groups of the same section carry disjoint `allowed_slots` or conflicting `blocked_slots`, `H9` simultaneous-group locking is automatically waived so independent group pins never cause artificial infeasibility.
+   - **Paired 0.75-Credit Labs**: Mutually paired courses (e.g. `CHEM1208`, `HUM1108`/`PHY1108`, `CSE3106`/`CSE3120`) automatically intersect `allowed_slots` and union `blocked_slots` ([`app/db_loader.py#L767-L785`](app/db_loader.py#L767-L785)).
 
 ---
 
 ### 3.7 Dynamic Term Status Control (`ON` vs `OFF`) & Resource Refresh
-- Only batches with `Batch.status == "on"` are compiled into solver events by [`load_problem_from_db`](app/db_loader.py#L198-L216).
-- **Immediate Resource Refresh on Term Deactivation**: When a term is toggled **`OFF`** via [`PATCH /api/batches/{batch_id}/status`](app/main.py#L1401-L1424), the backend immediately executes `db.query(ScheduledAssignmentModel).filter_by(batch_id=batch_id).delete()` so any rooms, labs, and teacher hours previously occupied by that term are released immediately while preserving syllabus courses and teacher assignments in the catalog for future reactivation.
-- **Single-Term Schedule Fresh Fallback**: In the Generate tab ([`renderFreezeBatchSelector`](app/static/app.js#L3176-L3212)), when `activeBatches.length == 1`, that single active term defaults to unchecked (`⚡ Schedule Fresh`) rather than freezing against itself.
+- Only batches with `Batch.status == "on"` are compiled into solver events by [`load_problem_from_db`](app/db_loader.py#L204-L222).
+- **Immediate Resource Refresh on Term Deactivation**: When a term is toggled **`OFF`** via [`PATCH /api/batches/{batch_id}/status`](app/main.py#L1544-L1566), the backend immediately executes `db.query(ScheduledAssignmentModel).filter_by(batch_id=batch_id).delete()` so any rooms, labs, and teacher hours previously occupied by that term are released immediately while preserving syllabus courses and teacher assignments in the catalog for future reactivation.
+- **Single-Term Schedule Fresh Fallback**: In the Generate tab ([`renderFreezeBatchSelector`](app/static/app.js#L3816)), when `activeBatches.length == 1`, that single active term defaults to unchecked (`⚡ Schedule Fresh`) rather than freezing against itself.
 
 ---
 
-### 3.8 Course Assignment, Co-Teaching & Batch Scoping (`Assignments` — H8)
+### 3.8 Course Assignment, Section Offering Scope & Batch Scoping (`Assignments` — H8)
+- **Section-Scoped Optional / Elective Offerings (`target_sections`)**:
+  - Electives (`optional_ii`, `optional_iii`) and special offerings can be restricted strictly to **`Section A Only`**, **`Section B Only`**, or explicitly **`All Sections (A & B)`** via [`Course.target_sections`](app/db.py#L58-L82), compiled via [`Course.active_sections`](routine/models.py#L81-L89).
+  - **Multi-Surface Controls**: Editable inside the **Add / Edit Course** modal (`Section Offering Scope`), directly on each **Assignments** card (`Offered To` dropdown via [`PATCH /api/courses/{id}/target-sections`](app/main.py#L1305-L1324)), inside the **Course Slot Availability** modal (`Offered In`), or via Bulk Excel/CSV (`Target Sections`). Restricted courses display `🎯 Sec A Only` / `🎯 Sec B Only` badges in Courses & Assignments and `[Sec A Only]` / `[Sec B Only]` tags in [`_render_term_reference_section`](routine/report.py#L2712-L2868).
+  - **Smart Auto-Scoping & Migration Fallback**: When an `optional_ii`/`optional_iii` course leaves `target_sections` unset (`NULL`) and all of its `allowed` [`CourseSlotRule`](app/db.py#L108-L120) entries target strictly one base section, [`infer_sections_from_allowed_rules`](routine/models.py#L143-L168) (used by [`_migrate_schema`](app/db.py#L579-L617), [`update_course_availability`](app/main.py#L1432-L1453), and [`load_problem_from_db`](app/db_loader.py#L182-L444)) automatically scopes that elective to the targeted section and prunes excluded-section assignments (leaving unpaired `0.75`-cr optional labs in disjoint sections as clean `G1/G2` events). Choosing explicit `All Sections` stores `A,B` and overrides rule inference.
 - **Theory Co-Teaching**: Assigning `Teacher 1` and `Teacher 2` compiles weekly lectures $k=0,1,\dots$ into:
   - Meeting 1 (`k=0`): `[T1]` individual
   - Meeting 2 (`k=1`): `[T2]` individual
@@ -288,9 +294,9 @@ Two major enhancements give coordinators pinpoint control over classrooms and la
 ---
 
 ### 3.10 Incremental / Freeze Routine Generation & Diagnostics (`Generate`)
-- **Incremental / Freeze Mode**: Selected checked active terms stay 100% locked in `scheduled_assignments` via $x_{e, r^*, s^*} = 1$ while unchecked newly activated terms schedule cleanly around remaining rooms and teacher hours.
-- **Full Generation Mode**: Rebuilds all active (`ON`) terms from scratch and clears stale `scheduled_assignments` rows belonging to inactive (`OFF`) terms ([`app/main.py#L1865-L1869`](app/main.py#L1865-L1869)).
-- **Pre-Validation & Root-Cause Ablation**: Instant error feedback on mathematically unsolvable configurations plus post-failure diagnostics (`FREEZE_CONFLICT`, `H10`, `H12`, `Constraint 3`, `Constraint 1`, `H9`).
+- **Incremental / Freeze Mode**: Selected checked active terms stay 100% locked in `scheduled_assignments` via $x_{e, r^*, s^*} = 1$ while unchecked newly activated terms schedule cleanly around remaining rooms and teacher hours. Active freeze locks are passed directly into `validate_db_problem` upfront inside [`generate_routine`](app/main.py#L1912-L2076).
+- **Full Generation Mode**: Rebuilds all active (`ON`) terms from scratch and clears stale `scheduled_assignments` rows belonging to inactive (`OFF`) terms ([`app/main.py#L2047-L2055`](app/main.py#L2047-L2055)).
+- **Pre-Validation & Root-Cause Ablation**: Instant error feedback naming exact slot/room/cohort collisions (including co-taught saturated 3-slot bundles and frozen placements via `find_fixed_slot_collisions`) plus post-failure diagnostics (`FREEZE_CONFLICT`, `H10`, `H12`, `Constraint 3`, `Constraint 1`, `H9`).
 
 ---
 
@@ -302,11 +308,11 @@ Two major enhancements give coordinators pinpoint control over classrooms and la
 
 ## 4. Mathematical Formulation & CP-SAT Implementation Logic
 
-The optimization model is constructed inside [`RoutineScheduler`](routine/scheduler.py#L63-L875) over [`TimeGrid`](routine/timegrid.py#L39-L190) and [`Problem`](routine/models.py#L139-L311).
+The optimization model is constructed inside [`RoutineScheduler`](routine/scheduler.py#L63-L897) over [`TimeGrid`](routine/timegrid.py#L39-L221) and [`Problem`](routine/models.py#L294-L464).
 
 ### 4.1 Configurable Time Grid, Contiguous Blocks & Break Boundaries
 
-Implemented in [`routine/timegrid.py`](routine/timegrid.py#L39-L355) with institutional defaults in [`app/db_loader.py#L40-L55`](app/db_loader.py#L40-L55) (customizable via UI/DB):
+Implemented in [`routine/timegrid.py`](routine/timegrid.py#L39-L386) with institutional defaults in [`app/db_loader.py#L40-L78`](app/db_loader.py#L40-L78) (customizable via UI/DB):
 
 - **Days ($D$)**: $d \in \{0, \dots, n_{\text{days}}-1\}$ (default `5`: `Sunday`–`Thursday`).
 - **Periods ($P$)**: $p \in \{0, \dots, n_{\text{periods}}-1\}$ (default `9`: `P1`–`P9`, `50` minutes each).
@@ -329,13 +335,13 @@ Default KUET CSE schedule topology:
 
 ### 4.2 Domain Pruning, Decision Variables & $O(1)$ Coverage Indexing
 
-Implemented in [`RoutineScheduler._create_variables`](routine/scheduler.py#L115-L197):
+Implemented in [`RoutineScheduler._create_variables`](routine/scheduler.py#L119-L172):
 
 1. **Pruned Variable Creation (`x`, `slot_var`)**:
    For each event $e \in E$:
-   - Candidate rooms $R_e$ come from [`Problem.feasible_rooms(e)`](routine/models.py#L173-L289), intersected with sectional theory homerooms (when `not ev.allowed_rooms`), and unioned with any explicit room targets in [`ev.slot_room_rules`](routine/scheduler.py#L148-L156).
-   - Candidate starts $S_e$ come from [`Problem.feasible_starts(e)`](routine/models.py#L291-L311), pre-filtered for break cuts, Constraint 1 teacher unavailability, and Constraint 3 course/section/group slot rules.
-   - Any `(r, s)` pair whose covered slots include a slot mapped in `ev.slot_room_rules` to a different room is excluded immediately before creating variables ([`routine/scheduler.py#L163-L174`](routine/scheduler.py#L163-L174)):
+   - Candidate rooms $R_e$ come from [`Problem.feasible_rooms(e)`](routine/models.py#L328-L442) (respecting `ev.allowed_rooms`, which merges per-section custom rooms into each section event, or falling back dynamically across all matching-kind rooms when unset—never hard-locking theory events solely to homerooms), unioned with any explicit room targets in [`ev.slot_room_rules`](routine/scheduler.py#L146-L162).
+   - Candidate starts $S_e$ come from [`Problem.feasible_starts(e)`](routine/models.py#L444-L464), pre-filtered for break cuts, Constraint 1 teacher unavailability, and Constraint 3 course/section/group slot rules.
+   - Any `(r, s)` pair whose covered slots include a slot mapped in `ev.slot_room_rules` to a different room is excluded immediately before creating variables ([`routine/scheduler.py#L140-L162`](routine/scheduler.py#L140-L162)):
      $$x_{e, r, s} \in \{0, 1\} \iff \text{event } e \text{ starts in room } r \text{ at flat slot } s$$
 2. **Start-Slot Channeling Variable**:
    $$S_e \in \{0, \dots, n_{\text{slots}}-1\}, \qquad S_e = \sum_{(r, s)} s \cdot x_{e, r, s}$$
@@ -353,33 +359,33 @@ Every schedule accepted by the system satisfies **all 14 hard constraints (`H0`�
 
 #### H0: Exact Placement (Completeness)
 - **Formulation**: $\sum_{(r, s)} x_{e, r, s} = 1, \; \forall e \in E$.
-- **Code**: `AddExactlyOne(cells.values())` in [`_create_variables`](routine/scheduler.py#L179); audited in [`tools/verify.py#L30-L33`](tools/verify.py#L30-L33).
+- **Code**: `AddExactlyOne(cells.values())` in [`_create_variables`](routine/scheduler.py#L168); audited in [`tools/verify.py#L30-L33`](tools/verify.py#L30-L33).
 
 #### H1: Student Cohort Non-Overlap (Zero Student Clashes)
-- **Cohort Expansion** ([`Problem.cohorts_of`](routine/models.py#L162-L171)): Theory/project courses occupy all groups; joint `CSE 3230` (`"A/B"`) occupies every section & group; standalone bi-weekly `0.75`-cr labs (`"G1/G2"`) occupy both groups of the section; weekly/paired labs occupy only their single subgroup.
+- **Cohort Expansion** ([`Problem.cohorts_of`](routine/models.py#L317-L326)): Theory/project courses occupy all groups; joint `CSE 3230` (`"A/B"`) occupies every section & group; standalone bi-weekly `0.75`-cr labs (`"G1/G2"`) occupy both groups of the section; weekly/paired labs occupy only their single subgroup.
 - **Formulation**: $b^{\text{coh}}_{c, t} = \sum_{e : c \in \text{cohorts}(e)} \sum_{x \in \text{cover}[e][t]} x \in \{0, 1\}$.
-- **Code**: [`_c_cohort_conflicts`](routine/scheduler.py#L205-L227).
+- **Code**: [`_c_cohort_conflicts`](routine/scheduler.py#L180-L202).
 
 #### H2: Teacher Non-Overlap (Zero Faculty Clashes)
 - **Formulation**: $b^{\text{tch}}_{T, t} = \sum_{e : T \in \text{teachers}(e)} \sum_{x \in \text{cover}[e][t]} x \in \{0, 1\}$.
-- **Code**: [`_c_teacher_conflicts`](routine/scheduler.py#L229-L252).
+- **Code**: [`_c_teacher_conflicts`](routine/scheduler.py#L204-L227).
 
 #### H3: Physical Room Non-Overlap (`NO_ROOM` Excluded)
 - **Formulation**: $\sum_{e \in E} \sum_{x \in \text{cover\_room}[e][(r, t)]} x \le 1, \; \forall r \in R \setminus \{\text{NO\_ROOM}, \text{""}\}, \; \forall t$.
-- **Code**: [`_c_room_conflicts`](routine/scheduler.py#L254-L264).
+- **Code**: [`_c_room_conflicts`](routine/scheduler.py#L229-L239).
 
 #### H4: Same Course-Section Distinct-Day Spread & Symmetry Breaking
 - **Formulation**: Within each cohort bundle $G_k = (\text{code}, b, \text{sec}, g)$, at most 1 meeting occurs on any day $d$ ($\le 1$). Strictly interchangeable meetings sharing identical `(teacher_ids, allowed_slots, blocked_slots, slot_room_rules)` break permutation symmetry via $S_{e_0} < S_{e_1} < \dots$; co-taught theory sections (`[T1]`, `[T2]`, `[T1, T2]`) remain free to swap across pinned slots so distinct courses sharing a common co-teacher never create artificial `H2` collisions.
-- **Code**: [`_c_theory_spread_and_symmetry`](routine/scheduler.py#L270-L311).
+- **Code**: [`_c_theory_spread_and_symmetry`](routine/scheduler.py#L241-L283).
 
-#### H5: Room Matching, Custom Specific Rooms, Homeroom Binding & Capacity
-- **Resolution Order** ([`Problem.feasible_rooms`](routine/models.py#L173-L289) & [`_create_variables`](routine/scheduler.py#L136-L173)):
+#### H5: Room Matching, Custom / Per-Section Rooms, Flexible Theory Pool & Homeroom Preference
+- **Resolution Order** ([`Problem.feasible_rooms`](routine/models.py#L328-L442) & [`_create_variables`](routine/scheduler.py#L119-L172)):
   1. **Project/Thesis (`CSE 3200`, `CSE 4000`, `no_room`)**: Always `[NO_ROOM]`.
-  2. **Per-Slot Target Room Pinning (`ev.slot_room_rules`)**: Any slot mapped to a target room restricts valid variables at that slot to that exact room (`tools/verify.py#L49-L54`, `#L274-L283`).
-  3. **Course Specific Rooms (`ev.allowed_rooms`)**: If specified in the Course Add/Edit modal or Bulk Import (`Allowed Specific Rooms`), takes top precedence over default category/homeroom pools (matching by Room ID or Name with capacity check and lenient fallback).
-  4. **Theory Homeroom Binding**: When `not ev.allowed_rooms`, non-lab theory courses bind to each section's homeroom (`DEFAULT_HOME_ROOMS` below, unioned with any `slot_room_rules`):
+  2. **Per-Slot Target Room Pinning (`ev.slot_room_rules`)**: Any slot mapped to a target room restricts valid variables at that slot to that exact room (`tools/verify.py#L49-L54`, `#L270-L276`).
+  3. **Course-Specific & Per-Section Custom Rooms (`ev.allowed_rooms` / `Course.section_allowed_rooms`)**: If specific rooms are supplied for the course or for that specific section (e.g., `CSE-105` for both `Sec A` & `Sec B`, OR `A:CSE-105; B:CSE-306`), those exact rooms take top precedence—no hard code restriction forbids two sections from sharing a room or forces them into different rooms.
+  4. **Dynamic Theory Fallback & Soft Homeroom Preference (`S12`)**: When **neither** `allowed_rooms` nor `section_allowed_rooms` is specified, non-lab `theory` events allow **all `theory` classrooms dynamically** (prioritizing `DEFAULT_HOME_ROOMS` candidate ordering without ever rejecting alternate free classrooms), while **Soft Constraint `S12` (`homeroom_preference = 10`)** gently rewards keeping unconfigured courses inside their default homeroom whenever available:
 
-     | Section Key | Home Room | Section Key | Home Room |
+     | Section Key | Soft Home Room | Section Key | Soft Home Room |
      |:---|:---:|:---|:---:|
      | `1-1\|A`, `1-2\|A` | `CSE-101` | `3-1\|A`, `3-2\|A` | `CSE-401` |
      | `1-1\|B`, `1-2\|B` | `CSE-102` | `3-1\|B`, `3-2\|B` | `CSE-402` |
@@ -393,17 +399,17 @@ Every schedule accepted by the system satisfies **all 14 hard constraints (`H0`�
 - **Rule**: No event may exit the week, span multiple days, or cross any configured break cut (`TimeGrid.lab_start_slots` [`L123-L135`](routine/timegrid.py#L123-L135)). Audited in [`tools/verify.py#L93-L103`](tools/verify.py#L93-L103).
 
 #### H7: Manual Teacher Slot Flexibility & Leave Status (Constraint 1)
-- **Rule**: A teacher cannot teach in any slot in $U(T)$, built from daily/weekly `TeacherUnavailable` records plus `status == "on_leave"` ($U(T) = \{0..n_{\text{slots}}-1\}$) ([`app/db_loader.py#L229-L281`](app/db_loader.py#L229-L281)). Enforced via start pruning and `lit == 0` in [`_c_teacher_conflicts`](routine/scheduler.py#L245-L248).
+- **Rule**: A teacher cannot teach in any slot in $U(T)$, built from daily/weekly `TeacherUnavailable` records plus `status == "on_leave"` ($U(T) = \{0..n_{\text{slots}}-1\}$) ([`app/db_loader.py#L224-L288`](app/db_loader.py#L224-L288)). Enforced via start pruning and `lit == 0` in [`_c_teacher_conflicts`](routine/scheduler.py#L220-L227).
 
 #### H8: One Theory Course per Batch per Teacher
-- **Rule**: Within any single active batch $b$, each teacher may teach at most **1 distinct theory course** across primary & co-teacher assignments ([`validate_db_problem`](app/db_loader.py#L992-L1007), [`tools/verify.py#L144-L157`](tools/verify.py#L144-L157)).
+- **Rule**: Within any single active batch $b$, each teacher may teach at most **1 distinct theory course** across primary & co-teacher assignments ([`validate_db_problem`](app/db_loader.py#L1053-L1068), [`tools/verify.py#L144-L157`](tools/verify.py#L144-L157)).
 
 #### H9: Conditional Lab Group Sync & Paired 0.75-Credit Lab Sync
-1. **Conditional Group Lab Sync** ([`_c_sync_group_labs`](routine/scheduler.py#L296-L363)): Locks $S_{e_1} = S_{e_2} = \dots$ when `sync_group_labs=True` **only if**:
+1. **Conditional Group Lab Sync** ([`_c_sync_group_labs`](routine/scheduler.py#L285-L352)): Locks $S_{e_1} = S_{e_2} = \dots$ when `sync_group_labs=True` **only if**:
    - **Room Supply Sufficiency**: Both `len(feasible_rooms(ev)) >= len(evs)` and `room_supply[kind] >= len(evs)`.
    - **Disjoint Group Teachers**: No teacher is shared across groups in the bundle.
    - **Compatible Group Slot Constraints**: Sibling groups do not hold disjoint fixed `allowed_slots` or mutually conflicting `blocked_slots` (e.g. `Group B1` fixed to Sunday vs `Group B2` fixed to Monday waives hard sync automatically).
-2. **Paired 0.75-Credit Sync** ([`_c_sync_paired_labs`](routine/scheduler.py#L365-L374)): Links mutually paired `0.75`-cr events (`G1` $\leftrightarrow$ `G2`) unconditionally to the exact same block start ($S_{e_A} = S_{e_B}$).
+2. **Paired 0.75-Credit Sync** ([`_c_sync_paired_labs`](routine/scheduler.py#L354-L363)): Links mutually paired `0.75`-cr events (`G1` $\leftrightarrow$ `G2`) unconditionally to the exact same block start ($S_{e_A} = S_{e_B}$).
 
 #### H10: Per-Teacher Flagged Prohibition of Consecutive Classes (Hard Rule for Flag ON Teachers)
 - **Rule & Scope (`teacher.no_consecutive_classes`)**:
@@ -413,79 +419,81 @@ Every schedule accepted by the system satisfies **all 14 hard constraints (`H0`�
   On the default KUET topology, includes within-block transitions plus short breaks `< 30` min (`Snack break` `(2, 3)`):
   $$A_{\text{pairs}} = \{(0,1), (1,2), \underbrace{(2,3)}_{\text{10m Snack}}, (3,4), (4,5), (6,7), (7,8)\}$$
   excluding long `Lunch & prayer` (`>= 30` min, `(5, 6)`) unless `teacher_consecutive_include_lunch=True`.
-- **Implementation Logic** ([`_c_teacher_diff_course_consecutive`](routine/scheduler.py#L439-L512)):
-  1. **Unified Deduplicated Clique Mutex (`L461-L486`)**: For every flagged teacher $T$ (`no_consecutive_classes = True`), day $d$, and $(p_1, p_2) \in A_{\text{pairs}}$, collects placement literals covering $t_1 = d P + p_1$ or $t_2 = d P + p_2$ deduplicated by variable index (`v.Index()`):
+- **Implementation Logic** ([`_c_teacher_diff_course_consecutive`](routine/scheduler.py#L425-L498)):
+  1. **Unified Deduplicated Clique Mutex (`L447-L473`)**: For every flagged teacher $T$ (`no_consecutive_classes = True`), day $d$, and $(p_1, p_2) \in A_{\text{pairs}}$, collects placement literals covering $t_1 = d P + p_1$ or $t_2 = d P + p_2$ deduplicated by variable index (`v.Index()`):
      $$\text{AddAtMostOne}\!\left( L_T(t_1) \cup L_T(t_2) \right)$$
      Because a single continuous 3-period lab variable spanning both $t_1$ and $t_2$ is deduplicated to a single literal, `AddAtMostOne` natively permits one unbroken lab block while strictly forbidding any two separate classes (same or different course, theory+theory, or lab+theory) from touching.
-  2. **Implied Block-Capacity Cut (`L488-L512`)**: Within every contiguous block $B$ of length $k \ge 3$ where every internal step is adjacent, caps separate theory classes plus weighted lab starts to at most $\lceil k/2 \rceil = 2$ (e.g., `P1` and `P3`, or 1 lab):
+  2. **Implied Block-Capacity Cut (`L475-L498`)**: Within every contiguous block $B$ of length $k \ge 3$ where every internal step is adjacent, caps separate theory classes plus weighted lab starts to at most $\lceil k/2 \rceil = 2$ (e.g., `P1` and `P3`, or 1 lab):
      $$\sum_{s \in B_d} \sum_{x \in \text{th\_lits}(T, s)} x \;+\; \lceil k / 2 \rceil \sum_{x \in \text{lab\_starts}(T, B_d[0])} x \;\le\; \lceil k / 2 \rceil$$
 
 #### H11: Hierarchical Course Slot Availability, Fixed Slots & Target Rooms (Constraint 3)
-- **Resolution & Rule Merging** ([`_apply_course_slot_rules`](app/db_loader.py#L637-L724)):
+- **Resolution & Rule Merging** ([`_apply_course_slot_rules`](app/db_loader.py#L686-L765)):
   1. Computes group key (`"A1"`, `"A2"`, `"B1"`, `"B2"`) for group labs (`G1`/`G2` $\to$ `Sec1`/`Sec2`).
   2. `ev.blocked_slots` = union of course-wide, section, and group blocked slots.
   3. `effective_allowed` = intersection cascading **`Group Allowed`** $\to$ **`Section Allowed`** $\to$ **`Course Allowed`**. If a theory course defines $k \le \text{periods\_per\_week}$ allowed slots, each `meeting_index` maps 1-to-1 to a distinct chosen allowed slot so meetings don't collide on one slot.
   4. `ev.slot_room_rules` merges course, section, and group `slot -> room_id` overrides cleanly.
-- **Enforcement**: Filtered directly out of variable domains in `Problem.feasible_starts` and `_create_variables`, and verified exhaustively in [`tools/verify.py#L253-L283`](tools/verify.py#L253-L283).
+- **Enforcement**: Filtered directly out of variable domains in `Problem.feasible_starts` and `_create_variables`, and verified exhaustively in [`tools/verify.py#L245-L276`](tools/verify.py#L245-L276).
 
 #### H12: Teacher Maximum Daily Lab Session Limit (`max_teacher_labs_per_day = 2`)
 - **Formulation**: For any teacher $T$ with $> 2$ weekly non-project labs and each day $d$, $\sum_{e \in L(T), s \in \text{Day}(d)} x_{e, r, s} \le 2$.
-- **Scope**: Applies **strictly to teachers**, **never student cohorts**, excluding `CSE 3200`/`4000`, with teacher IDs deduplicated (`dict.fromkeys`). Enforced via [`_c_teacher_max_labs_per_day`](routine/scheduler.py#L563-L568) ([`_enforce_teacher_daily_session_cap`](routine/scheduler.py#L529-L561)), pre-checked via Kuhn bipartite matching + exact DP in [`validate_db_problem`](app/db_loader.py#L1202-L1235), and audited in [`tools/verify.py#L277-L303`](tools/verify.py#L277-L303).
+- **Scope**: Applies **strictly to teachers**, **never student cohorts**, excluding `CSE 3200`/`4000`, with teacher IDs deduplicated (`dict.fromkeys`). Enforced via [`_c_teacher_max_labs_per_day`](routine/scheduler.py#L534-L539) ([`_enforce_teacher_daily_session_cap`](routine/scheduler.py#L500-L532)), pre-checked via Kuhn bipartite matching + exact DP in [`validate_db_problem`](app/db_loader.py#L1157-L1306), and audited in [`tools/verify.py#L277-L303`](tools/verify.py#L277-L303).
 
 #### H13: Teacher Maximum Daily Theory Class Limit (`max_teacher_theory_per_day = 3`)
 - **Formulation**: For any teacher $T$ with $> 3$ weekly non-project theory meetings and each day $d$, $\sum_{e \in \Theta(T), s \in \text{Day}(d)} x_{e, r, s} \le 3$.
-- **Scope**: Caps single-day theory lectures at `3` per day while explicitly permitting mixed schedules up to `2` lab sessions + `3` theory classes (`9` total periods/day). Enforced via [`_c_teacher_max_theory_per_day`](routine/scheduler.py#L570-L575), pre-checked via Kuhn bipartite matching + exact DP in [`validate_db_problem`](app/db_loader.py#L1237-L1266), and audited in [`tools/verify.py#L277-L303`](tools/verify.py#L277-L303).
+- **Scope**: Caps single-day theory lectures at `3` per day while explicitly permitting mixed schedules up to `2` lab sessions + `3` theory classes (`9` total periods/day). Enforced via [`_c_teacher_max_theory_per_day`](routine/scheduler.py#L541-L546), pre-checked via Kuhn bipartite matching + exact DP in [`validate_db_problem`](app/db_loader.py#L1157-L1306), and audited in [`tools/verify.py#L277-L303`](tools/verify.py#L277-L303).
 
 #### Incremental / Freeze Pinning Constraint
-- **Formulation**: $x_{e, r^*, s^*} = 1, \; \forall e \in E_{\text{frozen}}$ ([`_c_freeze`](routine/scheduler.py#L376-L396)). Falls back to `("NO_ROOM", s^*)` if mapped, or raises `FREEZE_CONFLICT` (`ValueError`) if subsequent rule edits invalidated $(r^*, s^*)$.
+- **Formulation**: $x_{e, r^*, s^*} = 1, \; \forall e \in E_{\text{frozen}}$ ([`_c_freeze`](routine/scheduler.py#L365-L385)). Falls back to `("NO_ROOM", s^*)` if mapped, or raises `FREEZE_CONFLICT` (`ValueError`) if subsequent rule edits invalidated $(r^*, s^*)$.
 
 ---
 
 ### 4.4 Academic & Domain Event Compilation Rules
 
-[`load_problem_from_db`](app/db_loader.py#L176-L420) and [`_build_events`](app/db_loader.py#L423-L725) compile curriculum records uniformly:
+[`load_problem_from_db`](app/db_loader.py#L182-L444) and [`_build_events`](app/db_loader.py#L447-L785) compile curriculum records uniformly:
 
 | Rule / Course Pattern | Compilation Behavior | Code Location |
 |:---|:---|:---|
-| **Elective Gating (`optional_ii`, `optional_iii`)** | Omitted unless `teacher1_id`, `teacher2_id`, or `Assignment` rows exist for that elective. | [`app/db_loader.py#L321-L323`](app/db_loader.py#L321-L323) |
-| **Theory Co-Teaching (`T1`, `T2`)** | Across `periods_per_week`: $k=0 \to [T_1]$, $k=1 \to [T_2]$, $k \ge 2 \to [T_1, T_2]$ (`is_shared=True`). | [`app/db_loader.py#L502-L541`](app/db_loader.py#L502-L541) |
-| **Weekly Labs (`1.5` or `3.0` cr)** | One event per `(section, group, meeting_index)` of length `grid.lab_periods` (`3`), co-taught by `[T1, T2]`. | [`app/db_loader.py#L611-L635`](app/db_loader.py#L611-L635) |
-| **Paired Bi-Weekly Labs (`0.75` cr + partner)** | First partner creates `group="G1"`, second creates `group="G2"`, cross-linked via `paired_event_id`. | [`app/db_loader.py#L554-L593`](app/db_loader.py#L554-L593) |
-| **Standalone Bi-Weekly Labs (`0.75` cr)** | Single `group="G1/G2"` event per section (`CHEM1208`, `ME2170`, `ECE2214`, `EEE2118`, etc.) occupying both groups. | [`app/db_loader.py#L594-L610`](app/db_loader.py#L594-L610) |
-| **`CSE 3230` (Seminar)** | Single joint batch event `section="A/B"`, `group=None`, `room_kind="seminar_501"` (`CSE-501`). | [`app/db_loader.py#L460-L490`](app/db_loader.py#L460-L490) |
-| **`CSE 3200` / `CSE 4000` (Project/Thesis)** | Section-wide `group=None`, `teacher_ids=[]`, `room_kind="no_room"`; 1 block/wk in `3-2` & `4-1`, 2 blocks/wk in `4-2`. | [`app/db_loader.py#L437-L458`](app/db_loader.py#L437-L458) |
+| **Elective Gating (`optional_ii`, `optional_iii`)** | Omitted unless `teacher1_id`, `teacher2_id`, or `Assignment` rows exist for that elective. | [`app/db_loader.py#L316-L320`](app/db_loader.py#L316-L320) |
+| **Section Offering Scope (`allowed_sections`)** | Iterates strictly `course.active_sections(batch)`; optional courses with unset `target_sections` infer single-section restriction from allowed rules, and 0.75-cr partners in disjoint sections stay unpaired (`G1/G2`). | [`app/db_loader.py#L321-L347`](app/db_loader.py#L321-L347) |
+| **Theory Co-Teaching (`T1`, `T2`)** | Across `periods_per_week`: $k=0 \to [T_1]$, $k=1 \to [T_2]$, $k \ge 2 \to [T_1, T_2]$ (`is_shared=True`). | [`app/db_loader.py#L540-L580`](app/db_loader.py#L540-L580) |
+| **Weekly Labs (`1.5` or `3.0` cr)** | One event per `(section, group, meeting_index)` of length `grid.lab_periods` (`3`), co-taught by `[T1, T2]`. | [`app/db_loader.py#L645-L684`](app/db_loader.py#L645-L684) |
+| **Paired Bi-Weekly Labs (`0.75` cr + partner)** | First partner in the same active section creates `group="G1"`, second creates `group="G2"`, cross-linked via `paired_event_id`. | [`app/db_loader.py#L590-L632`](app/db_loader.py#L590-L632) |
+| **Standalone Bi-Weekly Labs (`0.75` cr)** | Single `group="G1/G2"` event per active section (`CHEM1208`, `ME2170`, `ECE2214`, `EEE2118`, disjoint optionals) occupying both groups. | [`app/db_loader.py#L633-L644`](app/db_loader.py#L633-L644) |
+| **`CSE 3230` (Seminar)** | Single joint batch event `section="A/B"` (or single offered section), `group=None`, `room_kind="seminar_501"` (`CSE-501`). | [`app/db_loader.py#L492-L538`](app/db_loader.py#L492-L538) |
+| **`CSE 3200` / `CSE 4000` (Project/Thesis)** | Section-wide `group=None`, `teacher_ids=[]`, `room_kind="no_room"`; 1 block/wk in `3-2` & `4-1`, 2 blocks/wk in `4-2`. | [`app/db_loader.py#L455-L491`](app/db_loader.py#L455-L491) |
 
 ---
 
-### 4.5 All Soft Constraints (`S1`–`S11`) & Objective Function
+### 4.5 All Soft Constraints (`S1`–`S12`) & Objective Function
 
-Implemented in [`RoutineScheduler._objective`](routine/scheduler.py#L580-L838) with default weights in [`app/db_loader.py#L81-L93`](app/db_loader.py#L81-L93). Zero-weight terms are skipped completely via [`_wants`](routine/scheduler.py#L572-L578):
+Implemented in [`RoutineScheduler._objective`](routine/scheduler.py#L579-L860) with default weights in [`app/db_loader.py#L80-L95`](app/db_loader.py#L80-L95). Zero-weight terms are skipped completely via [`_wants`](routine/scheduler.py#L571-L577):
 
-$$\min Z = \sum_{k \in \{1..9, 11\}} w_k \cdot \text{Penalty}_k \;-\; w_{10} \cdot \text{SameCourseConsecutive}$$
+$$\min Z = \sum_{k \in \{1..9, 11, 12\}} w_k \cdot \text{Penalty}_k \;-\; w_{10} \cdot \text{SameCourseConsecutive}$$
 
 | ID | Key (`options["weights"]`) | Default Weight | Target | Optimization Intent | Code Lines |
 |:---:|:---|:---:|:---|:---|:---|
-| **S1** | `cohort_gap` | `8` | Students | Minimizes free idle periods between a cohort's first and last class each day. | [`L584-L590`](routine/scheduler.py#L584-L590) |
-| **S2** | `teacher_gap` | `4` | Teachers | Minimizes idle waiting gaps on a teacher's daily schedule. | [`L592-L598`](routine/scheduler.py#L592-L598) |
-| **S3** | `last_period` | `2` | Students | Penalizes booking cohorts in the final period (`P9`, `16:10–17:00`). | [`L600-L606`](routine/scheduler.py#L600-L606) |
-| **S4** | `teacher_daily_overload` | `6` | Teachers | Penalizes daily teaching periods above `teacher.max_periods_per_day`. | [`L608-L617`](routine/scheduler.py#L608-L617) |
-| **S5** | `consecutive_overrun` | `5` | Students | Penalizes > `max_consecutive_periods` (`3`) continuous classes inside a block window. | [`L619-L631`](routine/scheduler.py#L619-L631) |
-| **S6** | `room_churn` | `4` | Sections | Penalizes extra distinct theory rooms used by a section beyond 1 room/week. | [`L633-L656`](routine/scheduler.py#L633-L656) |
-| **S7** | `theory_slot_priority` | `2` | Theory | Steers lectures to prime mid-morning slots ($P4 > P5 > P6 > P3 > P2 > P1 > P7 > P8 > P9$). | [`L658-L670`](routine/scheduler.py#L658-L670) |
-| **S8** | `block_gap` | `10` | Students | Penalizes U-shaped gaps inside Block 1 (`P1&P3` busy, `P2` free) & Block 2 (`P4&P6` busy, `P5` free). | [`L672-L685`](routine/scheduler.py#L672-L685) |
-| **S9** | `lab_room_priority` | `2` | Labs | Ranks `CSE-103/104/201/202/305` affinity (`CSE3218`, `42xx`, `41xx`) and penalizes overflow `CSE-306` (`cost 1000`). | [`L687-L732`](routine/scheduler.py#L687-L732) |
-| **S10** | `same_course_consecutive` | `-30` (bonus) | Flexible Teachers (`Flag OFF`) | Maximizes back-to-back Section A & B classes of the same course; automatically excluded for `Flag ON` teachers. | [`L742-L798`](routine/scheduler.py#L742-L798) |
-| **S11** | `teacher_extra_lab_day` | `120` | Teachers | Strongly favors $\le 1$ lab session/day per teacher (`2`/day permitted only when necessary). | [`L792-L825`](routine/scheduler.py#L792-L825) |
+| **S1** | `cohort_gap` | `8` | Students | Minimizes free idle periods between a cohort's first and last class each day. | [`L583-L590`](routine/scheduler.py#L583-L590) |
+| **S2** | `teacher_gap` | `4` | Teachers | Minimizes idle waiting gaps on a teacher's daily schedule. | [`L591-L598`](routine/scheduler.py#L591-L598) |
+| **S3** | `last_period` | `2` | Students | Penalizes booking cohorts in the final period (`P9`, `16:10–17:00`). | [`L599-L606`](routine/scheduler.py#L599-L606) |
+| **S4** | `teacher_daily_overload` | `6` | Teachers | Penalizes daily teaching periods above `teacher.max_periods_per_day`. | [`L607-L617`](routine/scheduler.py#L607-L617) |
+| **S5** | `consecutive_overrun` | `5` | Students | Penalizes > `max_consecutive_periods` (`3`) continuous classes inside a block window. | [`L618-L631`](routine/scheduler.py#L618-L631) |
+| **S6** | `room_churn` | `4` | Sections | Penalizes extra distinct theory rooms used by a section beyond 1 room/week. | [`L632-L656`](routine/scheduler.py#L632-L656) |
+| **S7** | `theory_slot_priority` | `2` | Theory | Steers lectures to prime mid-morning slots ($P4 > P5 > P6 > P3 > P2 > P1 > P7 > P8 > P9$). | [`L657-L670`](routine/scheduler.py#L657-L670) |
+| **S8** | `block_gap` | `10` | Students | Penalizes U-shaped gaps inside Block 1 (`P1&P3` busy, `P2` free) & Block 2 (`P4&P6` busy, `P5` free). | [`L671-L685`](routine/scheduler.py#L671-L685) |
+| **S9** | `lab_room_priority` | `2` | Labs | Ranks `CSE-103/104/201/202/305` affinity (`CSE3218`, `42xx`, `41xx`) and penalizes overflow `CSE-306` (`cost 1000`). | [`L686-L732`](routine/scheduler.py#L686-L732) |
+| **S10** | `same_course_consecutive` | `-30` (bonus) | Flexible Teachers (`Flag OFF`) | Maximizes back-to-back Section A & B classes of the same course; automatically excluded for `Flag ON` teachers. | [`L733-L795`](routine/scheduler.py#L733-L795) |
+| **S11** | `teacher_extra_lab_day` | `120` | Teachers | Strongly favors $\le 1$ lab session/day per teacher (`2`/day permitted only when necessary). | [`L796-L830`](routine/scheduler.py#L796-L830) |
+| **S12** | `homeroom_preference` | `10` | Theory (`Auto / Category`) | Gently steers unconfigured (`not allowed_rooms`) theory events toward their default section homeroom when free instead of hard-failing. | [`L831-L847`](routine/scheduler.py#L831-L847) |
 
 ---
 
 ### 4.6 Three-Stage Warm-Start Solving Pipeline
 
-Implemented in [`solve_routine`](routine/scheduler.py#L881-L966) (default `180s`, `workers=8`):
+Implemented in [`solve_routine`](routine/scheduler.py#L903-L988) (default `180s`, `workers=8`):
 
 ```
 [Phase 1: Feasibility]  ──► [Phase 1b: Lab-Spread & Room Pre-Polish] ──► [Phase 2: Full Optimality]
-  w = 0 for all S1-S11        w_S11 = 100, w_S9 = max(1, saved_S9)         All S1-S11 weights active
+  w = 0 for all S1-S12        w_S11 = 100, w_S9 = max(1, saved_S9)         All S1-S12 weights active
   budget = max(10s, 0.25B)    Triggered if S11 or S9 active & rem > 15s    budget = max(10s, rem)
   Returns `first`             budget = min(12s, 0.25 * rem); AddHint(first) AddHint(warm_sol) -> best
 ```
@@ -494,33 +502,33 @@ Implemented in [`solve_routine`](routine/scheduler.py#L881-L966) (default `180s`
 
 ### 4.7 Exact Pre-Solve Validator & Root-Cause Ablation Engine
 
-#### 8-Step Mathematical Pre-Solve Validator ([`validate_db_problem`](app/db_loader.py#L947-L1320))
-1. **Structural Completeness (`L968-L1014`)**: Room capacity/kind check, teacher existence, `on_leave` detection, non-empty `feasible_starts`.
-2. **H8 Theory-per-Batch Limit (`L1016-L1031`)**: Rejects teachers assigned $> 1$ distinct theory course in the same batch.
-3. **Paired 0.75-cr Teacher Disjointness (`L1033-L1049`)**: Rejects paired simultaneous labs sharing a teacher.
-4. **H4 Distinct-Day Kuhn Matching (`L1051-L1073`)**: Proves whether weekly meetings can scatter onto distinct days via [`_has_bipartite_matching`](app/db_loader.py#L755-L772).
-5. **Fixed Single-Slot Room (`H3`), Teacher (`H2`) & Cohort (`H1`) Collision Checks (`L1074-L1140`)**: Flags hard collisions upfront when fixed single-slot events collide on the same physical room, teacher, or student cohort.
-6. **Room Supply vs Demand (`L1142-L1165`)**: Checks period-slot utilization per `room_kind` (folding `seminar_501` demand into `theory`, excluding `NO_ROOM`).
-7. **Cohort Weekly Load (`L1167-L1179`)**: Audits total cohort periods vs `grid.n_slots`.
-8. **H12/H13 Bipartite Checks + Exact H4/H10/H12/H13/Availability Capacity DP (`L1181-L1320`)**: Combines per-day bitmask reachability (`_max_teacher_capacity_under_h4_h10`, [`L775-L945`](app/db_loader.py#L775-L945)) across days via `dp[used_labs]` to compute a provably sound weekly upper bound `exact_cap`.
+#### 8-Step Mathematical Pre-Solve Validator ([`validate_db_problem`](app/db_loader.py#L980-L1306))
+1. **Structural Completeness (`L1005-L1051`)**: Room capacity/kind check, teacher existence, `on_leave` detection, non-empty `feasible_starts`.
+2. **H8 Theory-per-Batch Limit (`L1053-L1068`)**: Rejects teachers assigned $> 1$ distinct theory course in the same batch.
+3. **Paired 0.75-cr Teacher Disjointness (`L1070-L1086`)**: Rejects paired simultaneous labs sharing a teacher.
+4. **H4 Distinct-Day Kuhn Matching (`L1088-L1110`)**: Proves whether weekly meetings can scatter onto distinct days via [`_has_bipartite_matching`](app/db_loader.py#L788-L805).
+5. **Direct & Saturated Co-Taught Fixed-Slot Collision Checks (`L1112-L1116` via [`find_fixed_slot_collisions`](routine/models.py#L488-L606))**: Checks single-slot pins, active **freeze placements** (`freeze`), **AND saturated co-taught multi-slot fixed bundles** ($m$ distinct-day meetings across an exact union of $m$ slots), reporting exact `Fixed Slot Room Collision` (`H3`), `H2 Teacher Fixed-Slot Conflict`, and `H1 Student Cohort Fixed-Slot Conflict` messages naming the exact room, day, period, and colliding courses.
+6. **Room Supply vs Demand (`L1118-L1141`)**: Checks period-slot utilization per `room_kind` (folding `seminar_501` demand into `theory`, excluding `NO_ROOM`).
+7. **Cohort Weekly Load (`L1143-L1155`)**: Audits total cohort periods vs `grid.n_slots`.
+8. **H12/H13 Bipartite Checks + Exact H4/H10/H12/H13/Availability Capacity DP (`L1157-L1306`)**: Combines per-day bitmask reachability (`_max_teacher_capacity_under_h4_h10`, [`L808-L977`](app/db_loader.py#L808-L977)) across days via `dp[used_labs]` to compute a provably sound weekly upper bound `exact_cap`.
 
-#### Post-Failure Root-Cause Ablation ([`diagnose_infeasibility`](routine/scheduler.py#L1062-L1297))
-Checks `freeze=None` and direct `H2` fixed-slot overlaps first, then tests `skip_h10+skip_h12+skip_h13` before blaming `H10`, `H12`, or `H13` on per-teacher subproblems, followed by system-wide `skip_h10`, `skip_h12`, `skip_h13`, cleared Constraint 3, cleared Constraint 1, and relaxed `H9` to identify the exact culprit automatically.
+#### Post-Failure Root-Cause Ablation ([`diagnose_infeasibility`](routine/scheduler.py#L1048-L1269))
+Runs [`find_fixed_slot_collisions`](routine/models.py#L488-L606) first across all frozen and saturated fixed bundles, checks `freeze=None`, and then tests `skip_h10+skip_h12+skip_h13` before blaming `H10`, `H12`, or `H13` on per-teacher subproblems, followed by system-wide `skip_h10`, `skip_h12`, `skip_h13`, cleared Constraint 3, cleared Constraint 1, and relaxed `H9` to identify the exact culprit automatically.
 
 ---
 
 ### 4.8 Independent Zero-Trust Verification Auditor
 
-Implemented in [`tools/verify.py`](tools/verify.py#L26-L306) independently of CP-SAT internals, validating **all 14 constraints (`H0`–`H13`)**:
+Implemented in [`tools/verify.py`](tools/verify.py#L26-L305) independently of CP-SAT internals, validating **all 14 constraints (`H0`–`H13`)**:
 - `H0` placement completeness (`L30-L33`)
-- `H5` `slot_room_rules`, custom `allowed_rooms`, specialized labs, theory/software pools, capacity (`L49-L91`)
+- `H5` `slot_room_rules`, custom `allowed_rooms`, specialized labs, flexible theory/software pools, capacity (`L49-L91`)
 - `H6` week bounds, single day, and break-free lab blocks (`L93-L103`)
 - `H1`/`H2`/`H3`/`H7` cohort/teacher/room non-overlap and teacher unavailability (`L105-L133`)
 - `H4` distinct days (`L135-L142`)
 - `H8` one theory course per batch per teacher (`L144-L157`)
 - `H9` conditional syncable group labs (`L159-L206`)
 - `H10` strict per-teacher `no_consecutive_classes` check verifying Flag ON teachers have zero consecutive separate classes (same or different course) across [`adjacent_period_pairs`](routine/timegrid.py#L157-L186), while allowing consecutive classes for Flag OFF teachers ([`tools/verify.py#L208-L244`](tools/verify.py#L208-L244))
-- `H11` course blocked/allowed slot and specific target `slot_room_rules` compliance (`L246-L276`)
+- `H11` course blocked/allowed slot and specific target `slot_room_rules` compliance (`L245-L276`)
 - `H12` / `H13` teacher daily lab (`<= 2`) and daily theory (`<= 3`) ceilings ([`tools/verify.py#L277-L303`](tools/verify.py#L277-L303))
 
 ---
@@ -531,23 +539,23 @@ Implemented in [`tools/verify.py`](tools/verify.py#L26-L306) independently of CP
 
 | Table (`Class`) | Purpose | Key Columns & Notable Extensions | Line Ref |
 |:---|:---|:---|:---|
-| `teachers` ([`Teacher`](app/db.py#L18-L30)) | Faculty profiles | `id`, `full_name`, `short_code`, `department`, `status`, `max_periods_per_day`, **`no_consecutive_classes`** | [`L18-L30`](app/db.py#L18-L30) |
-| `rooms` ([`Room`](app/db.py#L32-L38)) | Classrooms & labs | `id`, `name`, `kind`, `capacity` | [`L32-L38`](app/db.py#L32-L38) |
-| `batches` ([`Batch`](app/db.py#L41-L53)) | Academic terms (`1-1`..`4-2`) | `id`, `name`, `sections`, `groups`, `section_size`, `group_size`, `status` (`on`/`off`) | [`L41-L53`](app/db.py#L41-L53) |
-| `courses` ([`Course`](app/db.py#L56-L78)) | Syllabus courses | `id`, `title`, `batch_id`, `kind`, `room_kind`, `credit`, `category`, **`allowed_rooms`**, `paired_course_id`, `teacher1_id`, `teacher2_id` | [`L56-L78`](app/db.py#L56-L78) |
-| `assignments` ([`Assignment`](app/db.py#L81-L91)) | Instructor links | `id`, `course_id`, `section`, `group`, `teacher_id` | [`L81-L91`](app/db.py#L81-L91) |
-| `teacher_unavailable` ([`TeacherUnavailable`](app/db.py#L94-L101)) | Constraint 1 rules | `id`, `teacher_id`, `day`, `periods` | [`L94-L101`](app/db.py#L94-L101) |
-| `course_slot_rules` ([`CourseSlotRule`](app/db.py#L104-L116)) | Constraint 3 rules | `id`, `course_id`, `day`, `periods`, `rule_type`, `section` (`A`/`B`/`A1`/`A2`/`B1`/`B2`), **`room_id`**, `note` | [`L104-L116`](app/db.py#L104-L116) |
-| `scheduled_assignments` ([`ScheduledAssignment`](app/db.py#L120-L130)) | Saved / frozen schedule | `id`, `batch_id`, `course_code`, `section`, `group`, `meeting_index`, `room_id`, `start_slot` | [`L120-L130`](app/db.py#L120-L130) |
-| `departments` ([`Department`](app/db.py#L140-L145)) | Academic department registry | `code` (PK, e.g. `CSE`, `CHEM`, `IEM`), `name`, `is_core` | [`L140-L145`](app/db.py#L140-L145) |
-| `app_settings` ([`AppSetting`](app/db.py#L133-L137)) | Persistent config JSON | `key` (e.g. `"time_grid"`, `"departments_seeded_v1"`), `value` | [`L133-L137`](app/db.py#L133-L137) |
+| `teachers` ([`Teacher`](app/db.py#L19-L31)) | Faculty profiles | `id`, `full_name`, `short_code`, `department`, `status`, `max_periods_per_day`, **`no_consecutive_classes`** | [`L19-L31`](app/db.py#L19-L31) |
+| `rooms` ([`Room`](app/db.py#L34-L40)) | Classrooms & labs | `id`, `name`, `kind`, `capacity` | [`L34-L40`](app/db.py#L34-L40) |
+| `batches` ([`Batch`](app/db.py#L43-L55)) | Academic terms (`1-1`..`4-2`) | `id`, `name`, `sections`, `groups`, `section_size`, `group_size`, `status` (`on`/`off`) | [`L43-L55`](app/db.py#L43-L55) |
+| `courses` ([`Course`](app/db.py#L58-L82)) | Syllabus courses | `id`, `title`, `batch_id`, `kind`, `room_kind`, `credit`, `category`, **`allowed_rooms`**, **`section_allowed_rooms`**, **`target_sections`**, `paired_course_id`, `teacher1_id`, `teacher2_id` | [`L58-L82`](app/db.py#L58-L82) |
+| `assignments` ([`Assignment`](app/db.py#L85-L95)) | Instructor links | `id`, `course_id`, `section`, `group`, `teacher_id` | [`L85-L95`](app/db.py#L85-L95) |
+| `teacher_unavailable` ([`TeacherUnavailable`](app/db.py#L98-L105)) | Constraint 1 rules | `id`, `teacher_id`, `day`, `periods` | [`L98-L105`](app/db.py#L98-L105) |
+| `course_slot_rules` ([`CourseSlotRule`](app/db.py#L108-L120)) | Constraint 3 rules | `id`, `course_id`, `day`, `periods`, `rule_type`, `section` (`A`/`B`/`A1`/`A2`/`B1`/`B2`), **`room_id`**, `note` | [`L108-L120`](app/db.py#L108-L120) |
+| `scheduled_assignments` ([`ScheduledAssignment`](app/db.py#L123-L133)) | Saved / frozen schedule | `id`, `batch_id`, `course_code`, `section`, `group`, `meeting_index`, `room_id`, `start_slot` | [`L123-L133`](app/db.py#L123-L133) |
+| `departments` ([`Department`](app/db.py#L143-L148)) | Academic department registry | `code` (PK, e.g. `CSE`, `CHEM`, `IEM`), `name`, `is_core` | [`L143-L148`](app/db.py#L143-L148) |
+| `app_settings` ([`AppSetting`](app/db.py#L136-L140)) | Persistent config JSON | `key` (e.g. `"time_grid"`, `"departments_seeded_v1"`), `value` | [`L136-L140`](app/db.py#L136-L140) |
 
 ### Core FastAPI Endpoints (`app/main.py`)
 
 - **Time Grid**: `GET /api/time-grid`, `POST /api/time-grid`, `POST /api/time-grid/preview`, `POST /api/time-grid/reset`
-- **Departments**: [`GET/POST /api/departments`](app/main.py#L557-L605), [`DELETE /api/departments/{dept_code}`](app/main.py#L608-L627)
+- **Departments**: [`GET/POST /api/departments`](app/main.py#L579-L626), [`DELETE /api/departments/{dept_code}`](app/main.py#L630-L648)
 - **Teachers & Availability**: `GET/POST /api/teachers`, `PUT/DELETE /api/teachers/{id}`, `PATCH /api/teachers/{id}/status`, `PATCH /api/teachers/{id}/consecutive-flag`, `GET/PUT/DELETE /api/teachers/{id}/availability`, `POST/DELETE /api/teachers/{id}/availability/rule`
-- **Courses & Slot/Room Rules**: `GET/POST /api/courses`, `PUT/DELETE /api/courses/{id}`, `POST /api/courses/{id}/assign-teachers`, `GET/PUT/DELETE /api/courses/{id}/availability`, `POST/DELETE /api/courses/{id}/availability/rule`
+- **Courses & Slot/Room Rules**: `GET/POST /api/courses`, `PUT/DELETE /api/courses/{id}`, `PATCH /api/courses/{id}/target-sections`, `POST /api/courses/{id}/assign-teachers`, `GET/PUT/DELETE /api/courses/{id}/availability`, `POST/DELETE /api/courses/{id}/availability/rule`
 - **Rooms & Labs**: `GET/POST /api/rooms`, `PUT/DELETE /api/rooms/{id}`
 - **Batches & Assignments**: `GET /api/batches`, `PATCH /api/batches/{batch_id}/status`, `GET/POST /api/assignments`, `POST /api/assignments/save-slot`, `DELETE /api/assignments/{id}`
 - **Bulk Import / Export**: `GET /api/templates/{entity}`, `GET /api/export/{entity}`, `POST /api/import/{entity}`
@@ -669,6 +677,32 @@ Below are live screenshots captured from the production web application and gene
 
 ---
 
+### Screenshot 15: Section-Scoped Optional Offerings (`Sec A Only` / `Sec B Only`) & Term `4-2` Output
+*Optional courses display explicit offering scope (`🎯 Sec A Only` / `🎯 Sec B Only`) in Courses & Assignments, auto-default `Section Scope` inside the Slot Availability modal, and generate strictly isolated Section A (`CSE4217`, `CSE4218`, `CSE4239`, `CSE4241`) and Section B (`CSE4223`, `CSE4224`, `CSE4233`, `CSE4247`) timetables with reference legend tags (`[Sec A Only]`, `[Sec B Only]`).*
+
+![Courses Table Optional Section Badges](screenshots/opt_01_courses_badges.png)
+
+![Course Slot Availability Section Scope Modal](screenshots/opt_02_cse4233_slot_modal.png)
+
+![Assignments Card Offered Section Selector](screenshots/opt_03_assignments_scope.png)
+
+![Term 4-2 Section-Isolated Timetable & Legend](screenshots/opt_05_42_routine_tables.png)
+
+---
+
+### Screenshot 16: Flexible Rooms (`Auto` / `Specific` / `Per-Section`), Soft Homeroom Preference & Pinpoint Co-Taught Collision Diagnostics
+*3-mode Room Assignment Preference (`Auto (Category)`, `Specific Room(s)`, `Per-Section Room(s)`) with per-section tabs, exact pre-solve detection of overlapping fixed co-taught slots (`HUM2207` vs `MATH2207` at `Wednesday P3` in `CSE Room 105`), and successful incremental `2-2` generation with both Section A and Section B sharing single room `CSE Room 105` alongside frozen `1-2` and `4-2` routines.*
+
+![Pinpoint Co-Taught Fixed Slot Collision Error](screenshots/room_flex_01_exact_collision_error.png)
+
+![Edit Course 3-Mode Per-Section Room Modal](screenshots/room_flex_02_per_section_modal.png)
+
+![Term 2-2 Incremental Optimal Generation With Frozen 1-2 and 4-2](screenshots/room_flex_03_22_incremental_optimal.png)
+
+![Term 2-2 Both Sections Scheduled in CSE Room 105](screenshots/room_flex_04_22_cse105_routine.png)
+
+---
+
 ## 7. Operational Scenario: Preserving Running Routines
 
 ### Practical Scenario: Advancing 4th Year to Term `4-2`
@@ -680,7 +714,7 @@ Suppose terms `1-1`, `2-1`, `2-2`, and `3-2` are actively ongoing. Term `4-1` fi
    - Click `4-2`'s status badge to toggle it **`🟢 Term: ON`**.
 2. **Assign Teachers & Specific Rooms (`Assignments` / `Courses` tabs)**:
    - Assign faculty to `4-2` core courses and chosen `optional_ii` / `optional_iii` electives (electives without teachers are automatically skipped).
-   - Optionally configure custom **Specific Room(s)** or pin external course slots/rooms via **Slots**.
+   - Optionally configure shared **Specific Room(s)**, **Per-Section Room(s)**, or pin external course slots/rooms via **Slots**.
 3. **Open `⚡ Generate` Tab**:
    - **Generation Strategy** defaults to **`🔒 Incremental / Freeze Mode (Recommended)`**.
    - Ongoing terms (`1-1`, `2-1`, `2-2`, `3-2`) with existing schedules are automatically **CHECKED** (`🔒 Keep Unchanged`), while `4-2` is **UNCHECKED** (`⚡ Schedule Fresh`).
@@ -693,21 +727,21 @@ Suppose terms `1-1`, `2-1`, `2-2`, and `3-2` are actively ongoing. Term `4-1` fi
 
 | Code | Constraint Name | Type | Enforcement Mechanism | Primary File & Location |
 |:---:|:---|:---:|:---|:---|
-| **H0** | Exact Event Placement | Hard | `AddExactlyOne(cells.values())` | [`routine/scheduler.py#L179`](routine/scheduler.py#L179) |
-| **H1** | Student Cohort Non-Overlap | Hard | `cbusy == sum(cover)` (`BoolVar <= 1`) | [`routine/scheduler.py#L205-L227`](routine/scheduler.py#L205-L227) |
-| **H2** | Teacher Non-Overlap | Hard | `tbusy == sum(cover)` (`BoolVar <= 1`) | [`routine/scheduler.py#L229-L252`](routine/scheduler.py#L229-L252) |
-| **H3** | Physical Room Non-Overlap (`NO_ROOM` exempt) | Hard | `AddAtMostOne(cover_room)` | [`routine/scheduler.py#L254-L264`](routine/scheduler.py#L254-L264) |
-| **H4** | Course-Section Distinct-Day Spread + Interchangeable Symmetry | Hard | `sum_day <= 1` & `slot_var[a] < slot_var[b]` (same teachers/rules only) | [`routine/scheduler.py#L270-L311`](routine/scheduler.py#L270-L311) |
-| **H5** | Room Kind, Custom `allowed_rooms`, `slot_room_rules`, Homerooms | Hard | `feasible_rooms` + variable room filtering | [`routine/models.py#L173-L289`](routine/models.py#L173-L289) |
+| **H0** | Exact Event Placement | Hard | `AddExactlyOne(cells.values())` | [`routine/scheduler.py#L168`](routine/scheduler.py#L168) |
+| **H1** | Student Cohort Non-Overlap | Hard | `cbusy == sum(cover)` (`BoolVar <= 1`) | [`routine/scheduler.py#L180-L202`](routine/scheduler.py#L180-L202) |
+| **H2** | Teacher Non-Overlap | Hard | `tbusy == sum(cover)` (`BoolVar <= 1`) | [`routine/scheduler.py#L204-L227`](routine/scheduler.py#L204-L227) |
+| **H3** | Physical Room Non-Overlap (`NO_ROOM` exempt) | Hard | `AddAtMostOne(cover_room)` | [`routine/scheduler.py#L229-L239`](routine/scheduler.py#L229-L239) |
+| **H4** | Course-Section Distinct-Day Spread + Interchangeable Symmetry | Hard | `sum_day <= 1` & `slot_var[a] < slot_var[b]` (same teachers/rules only) | [`routine/scheduler.py#L241-L283`](routine/scheduler.py#L241-L283) |
+| **H5** | Room Kind, Custom / Per-Section Rooms, Flexible Theory Pool | Hard | `feasible_rooms` + variable room filtering (no rigid homeroom lock) | [`routine/models.py#L328-L442`](routine/models.py#L328-L442) |
 | **H6** | Single-Day & Break-Free Block Containment | Hard | Start pruning (`lab_start_slots`) | [`routine/timegrid.py#L123-L135`](routine/timegrid.py#L123-L135) |
-| **H7** | Teacher Slot Flexibility & On-Leave (Constraint 1) | Hard | Start domain pruning + `lit == 0` in `unavailable` | [`routine/scheduler.py#L245-L248`](routine/scheduler.py#L245-L248) |
-| **H8** | Max 1 Theory Course per Batch per Teacher | Hard | Admission check (T1 & T2) + verifier | [`app/db_loader.py#L1016-L1031`](app/db_loader.py#L1016-L1031) |
-| **H9** | Conditional Group Lab Sync & Paired 0.75-cr Sync | Hard | `slot_var[a] == slot_var[b]` (supply, teacher & group-slot guarded) | [`routine/scheduler.py#L313-L391`](routine/scheduler.py#L313-L391) |
-| **H10** | Per-Teacher Flagged No Consecutive (Same & Diff Course) | Hard (Flag ON) | Deduplicated `AddAtMostOne` cliques + block cut (`no_consecutive_classes=True`) | [`routine/scheduler.py#L453-L527`](routine/scheduler.py#L453-L527) |
-| **H11** | Hierarchical Group/Sec/Course Slots & Target Rooms (Constraint 3) | Hard | Group $\to$ Sec $\to$ Course cascade + `slot_room_rules` | [`app/db_loader.py#L640-L751`](app/db_loader.py#L640-L751) |
-| **H12** | Teacher Max 2 Labs/Day (Not Students) | Hard | `sum(day_lab_starts) <= max_teacher_labs_per_day` | [`routine/scheduler.py#L529-L568`](routine/scheduler.py#L529-L568) |
-| **H13** | Teacher Max 3 Theory Classes/Day | Hard | `sum(day_theory_starts) <= max_teacher_theory_per_day` | [`routine/scheduler.py#L570-L575`](routine/scheduler.py#L570-L575) |
-| **Pin** | Incremental / Freeze Mode Locks | Hard | `cells[key] == 1` | [`routine/scheduler.py#L379-L399`](routine/scheduler.py#L379-L399) |
-| **S1–S11** | Weighted Quality Objective (`S10` Flag OFF only) | Soft | Lazy-built linear terms & `S10` bonuses (`_wants`) | [`routine/scheduler.py#L575-L846`](routine/scheduler.py#L575-L846) |
+| **H7** | Teacher Slot Flexibility & On-Leave (Constraint 1) | Hard | Start domain pruning + `lit == 0` in `unavailable` | [`routine/scheduler.py#L220-L227`](routine/scheduler.py#L220-L227) |
+| **H8** | Max 1 Theory Course per Batch per Teacher | Hard | Admission check (T1 & T2) + verifier | [`app/db_loader.py#L1053-L1068`](app/db_loader.py#L1053-L1068) |
+| **H9** | Conditional Group Lab Sync & Paired 0.75-cr Sync | Hard | `slot_var[a] == slot_var[b]` (supply, teacher & group-slot guarded) | [`routine/scheduler.py#L285-L363`](routine/scheduler.py#L285-L363) |
+| **H10** | Per-Teacher Flagged No Consecutive (Same & Diff Course) | Hard (Flag ON) | Deduplicated `AddAtMostOne` cliques + block cut (`no_consecutive_classes=True`) | [`routine/scheduler.py#L425-L498`](routine/scheduler.py#L425-L498) |
+| **H11** | Hierarchical Group/Sec/Course Slots & Target Rooms (Constraint 3) | Hard | Group $\to$ Sec $\to$ Course cascade + `slot_room_rules` | [`app/db_loader.py#L686-L785`](app/db_loader.py#L686-L785) |
+| **H12** | Teacher Max 2 Labs/Day (Not Students) | Hard | `sum(day_lab_starts) <= max_teacher_labs_per_day` | [`routine/scheduler.py#L534-L539`](routine/scheduler.py#L534-L539) |
+| **H13** | Teacher Max 3 Theory Classes/Day | Hard | `sum(day_theory_starts) <= max_teacher_theory_per_day` | [`routine/scheduler.py#L541-L546`](routine/scheduler.py#L541-L546) |
+| **Pin** | Incremental / Freeze Mode Locks | Hard | `cells[key] == 1` | [`routine/scheduler.py#L365-L385`](routine/scheduler.py#L365-L385) |
+| **S1–S12** | Weighted Quality Objective (`S10` Flag OFF; `S12` Soft Homeroom) | Soft | Lazy-built linear terms, `S10` bonuses (`_wants`) & `S12` `homeroom_preference` | [`routine/scheduler.py#L579-L860`](routine/scheduler.py#L579-L860) |
 
-The **KUET CSE Routine Maker** unites exact CP-SAT constraint satisfaction, flexible Excel/CSV onboarding, customizable institutional time grids, granular room and lab-group control, pre-solve dynamic programming feasibility proofs, and zero-trust verification into an end-to-end production departmental scheduling suite.
+The **KUET CSE Routine Maker** unites exact CP-SAT constraint satisfaction, flexible Excel/CSV onboarding, customizable institutional time grids, granular shared or per-section room and lab-group control, pre-solve collision & dynamic programming feasibility proofs, and zero-trust verification into an end-to-end production departmental scheduling suite.

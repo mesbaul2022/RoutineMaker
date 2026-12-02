@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 
 from ortools.sat.python import cp_model
 
-from .models import Event, Problem
+from .models import Event, Problem, find_fixed_slot_collisions
 
 
 @dataclass
@@ -117,37 +117,8 @@ class RoutineScheduler:
     # -- variables -----------------------------------------------------------
 
     def _create_variables(self) -> None:
-        default_homerooms = {
-            "1-1|A": "CSE-101",
-            "1-1|B": "CSE-102",
-            "1-2|A": "CSE-101",
-            "1-2|B": "CSE-102",
-            "2-1|A": "CSE-105",
-            "2-1|B": "CSE-306",
-            "2-2|A": "CSE-105",
-            "2-2|B": "CSE-306",
-            "3-1|A": "CSE-401",
-            "3-1|B": "CSE-402",
-            "3-2|A": "CSE-401",
-            "3-2|B": "CSE-402",
-            "4-1|A": "CSE-501",
-            "4-1|B": "CSE-502",
-            "4-2|A": "CSE-501",
-            "4-2|B": "CSE-502",
-        }
-        home_rooms = {**default_homerooms, **self.opt.get("home_rooms", {})}
         for ev in self.p.events:
             rooms = self.p.feasible_rooms(ev)
-            clean_c = ev.course.code.replace(" ", "").upper()
-            is_proj = clean_c in ("CSE3200", "CSE4000") or clean_c.startswith("CSE4000") or ev.room_kind in ("no_room", "none", "")
-            if not ev.is_lab and not is_proj and not ev.allowed_rooms:
-                home = home_rooms.get(f"{ev.batch_id}|{ev.section}")
-                if home:
-                    match = [r for r in rooms if r.id == home]
-                    if match:
-                        rooms = match
-                    elif home in self.p.rooms:
-                        rooms = [self.p.rooms[home]]
 
             # Ensure any specific room in ev.slot_room_rules is included in candidate rooms
             if hasattr(ev, "slot_room_rules") and ev.slot_room_rules:
@@ -857,6 +828,24 @@ class RoutineScheduler:
                         extra_lab_days.append(ex)
         self.penalty_terms["teacher_extra_lab_day"] = extra_lab_days
 
+        # S12: Soft section homeroom preference (when no custom allowed_rooms is provided)
+        homeroom_misses = []
+        if self._wants("homeroom_preference"):
+            home_rooms = self.opt.get("home_rooms", {})
+            for ev in self.p.events:
+                clean_c = ev.course.code.replace(" ", "").upper()
+                is_proj = clean_c in ("CSE3200", "CSE4000") or clean_c.startswith("CSE4000") or ev.room_kind in ("no_room", "none", "")
+                if ev.is_lab or is_proj or ev.allowed_rooms:
+                    continue
+                home_id = home_rooms.get(f"{ev.batch_id}|{ev.section}")
+                if not home_id or home_id not in self.p.rooms:
+                    continue
+                slot_rules = getattr(ev, "slot_room_rules", None) or {}
+                for (rid, s), var in self.x[ev.eid].items():
+                    if rid != home_id and s not in slot_rules:
+                        homeroom_misses.append(var)
+        self.penalty_terms["homeroom_preference"] = homeroom_misses
+
         for name, vars_ in self.penalty_terms.items():
             weight = self.w.get(name, 0)
             if weight and vars_:
@@ -1063,7 +1052,15 @@ def diagnose_infeasibility(
     """Run a fast ablation probe after solver failure to identify conflicting constraints/teachers."""
     findings: list[str] = []
 
-    # 1. Check frozen batch pin conflict
+    # 1b. Direct & saturated-bundle fixed-slot collision checks (H3 room, H2 teacher, H1 cohort)
+    room_cols, teacher_cols, cohort_cols = find_fixed_slot_collisions(problem, freeze=freeze)
+    findings.extend(room_cols)
+    findings.extend(teacher_cols)
+    findings.extend(cohort_cols)
+    if findings:
+        return findings
+
+    # 1c. Check frozen batch pin conflict (after direct collisions are reported specifically)
     if freeze:
         if _quick_phase1_ok(problem, freeze=None, seconds=8.0):
             findings.append(
@@ -1071,31 +1068,6 @@ def diagnose_infeasibility(
                 "Try switching to 'Full Generation Mode' or unfreezing conflicting terms."
             )
             return findings
-
-    # 1b. Direct fixed-slot teacher overlap check (H2) so pinned slot collisions never get misattributed
-    fixed_t_slot: dict[tuple[str, int], list[Event]] = defaultdict(list)
-    for ev in problem.events:
-        starts = problem.feasible_starts(ev)
-        if len(starts) == 1:
-            s0 = next(iter(starts))
-            for slot_i in range(s0, s0 + ev.length):
-                for tid in dict.fromkeys(ev.teacher_ids):
-                    if tid:
-                        fixed_t_slot[(tid, slot_i)].append(ev)
-
-    seen_t_col: set[tuple[str, int]] = set()
-    for (tid, slot_i), cevs in sorted(fixed_t_slot.items()):
-        if len(cevs) > 1 and (tid, slot_i) not in seen_t_col:
-            seen_t_col.add((tid, slot_i))
-            t = problem.teachers.get(tid)
-            tname = f"{t.name} ({t.short})" if t else tid
-            labels = sorted({e.label for e in cevs})
-            findings.append(
-                f"H2 Teacher Fixed-Slot Collision — {tname} is pinned to simultaneous classes at "
-                f"{problem.grid.describe(slot_i)}: {', '.join(labels)}."
-            )
-    if findings:
-        return findings
 
     # 2. Isolate individual overloaded/restricted teachers directly (super fast, ~0.2s per teacher)
     t_evs: dict[str, list[Event]] = defaultdict(list)

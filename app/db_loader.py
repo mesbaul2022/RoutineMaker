@@ -21,6 +21,10 @@ from routine.models import (
     Problem,
     Room as RoutineRoom,
     Teacher as RoutineTeacher,
+    find_fixed_slot_collisions,
+    infer_sections_from_allowed_rules,
+    parse_section_allowed_rooms,
+    parse_target_sections,
 )
 from routine.timegrid import Break, Period, TimeGrid
 
@@ -91,6 +95,7 @@ DEFAULT_OPTIONS = {
         "lab_room_priority": 2,
         "same_course_consecutive": 30,
         "teacher_extra_lab_day": 120,
+        "homeroom_preference": 10,
     },
     "solver": {"max_seconds": 180, "workers": 8, "log": False},
 }
@@ -324,12 +329,25 @@ def load_problem_from_db(db: Session, options_override: Optional[dict] = None) -
         if c.category in ("optional_ii", "optional_iii") and not t1 and not t2 and not c_assigns:
             continue
 
+        batch_sections = batch.sections if batch else ["A", "B"]
+        c_allowed_sections = parse_target_sections(getattr(c, "target_sections", None), batch_sections)
+        if not c_allowed_sections and c.category in ("optional_ii", "optional_iii"):
+            allowed_rule_secs = [
+                (rule.section or "")
+                for rule in slot_rules_by_course.get(c.id, [])
+                if (rule.rule_type or "allowed").strip().lower() == "allowed"
+            ]
+            inferred_secs = infer_sections_from_allowed_rules(allowed_rule_secs, batch_sections)
+            if inferred_secs:
+                c_allowed_sections = inferred_secs
+        active_secs = c_allowed_sections if c_allowed_sections else batch_sections
+
         teachers_map: dict = {}
         if c.kind == THEORY:
-            for s in (batch.sections if batch else ["A", "B"]):
+            for s in active_secs:
                 teachers_map[s] = t1 or ""
         else:
-            for s in (batch.sections if batch else ["A", "B"]):
+            for s in active_secs:
                 teachers_map[s] = {}
                 for g in (batch.groups if batch else ["G1", "G2"]):
                     teachers_map[s][g] = [t for t in [t1, t2] if t]
@@ -383,6 +401,7 @@ def load_problem_from_db(db: Session, options_override: Optional[dict] = None) -
                     c_sec_blocked.setdefault(sec, set()).update(rule_slots)
 
         c_allowed_rooms = [r.strip() for r in (c.allowed_rooms or "").split(",") if r.strip()]
+        c_sec_allowed_rooms = parse_section_allowed_rooms(getattr(c, "section_allowed_rooms", None), batch_sections)
 
         courses.append(
             RoutineCourse(
@@ -405,6 +424,9 @@ def load_problem_from_db(db: Session, options_override: Optional[dict] = None) -
                 slot_room_rules=c_slot_rooms,
                 section_slot_room_rules=c_sec_slot_rooms,
                 allowed_rooms=c_allowed_rooms,
+                section_allowed_rooms=c_sec_allowed_rooms,
+                category=c.category,
+                allowed_sections=c_allowed_sections,
             )
         )
 
@@ -429,18 +451,24 @@ def _build_events(
     eid = 0
     # Map for pairing 0.75 credit labs: (course_id, batch_id, section) -> Event
     lab_section_events: dict[tuple[str, str, str], Event] = {}
+    active_sections_by_course: dict[tuple[str, str], set[str]] = {
+        (c.code, c.batch): set(c.active_sections(batches[c.batch]))
+        for c in courses
+        if c.batch in batches
+    }
 
     for course in courses:
         batch = batches.get(course.batch)
         if not batch:
             continue
+        course_sections = course.active_sections(batch)
 
         clean_code = course.code.replace(" ", "").upper()
         if clean_code in ("CSE3200", "CSE4000") or clean_code.startswith("CSE4000"):
             # Project / Thesis courses: section-wide weekly slot (not group-wise)
             # Supervised individually, no classroom teachers or physical rooms assigned
             n_blocks = course.blocks_per_week or (2 if course.credit == 3.0 else 1)
-            for section in batch.sections:
+            for section in course_sections:
                 for k in range(n_blocks):
                     events.append(
                         Event(
@@ -465,7 +493,7 @@ def _build_events(
             lab_tids = [t for t in [course.teacher1_id, course.teacher2_id] if t]
             if not lab_tids:
                 all_g_tids = []
-                for s in batch.sections:
+                for s in course_sections:
                     for g in batch.groups:
                         for tid in course.lab_teachers(s, g):
                             if tid and tid not in all_g_tids:
@@ -474,12 +502,13 @@ def _build_events(
             if not lab_tids:
                 lab_tids = ["km_azharul_hasan", "kazi_saeed_alam"]
 
+            seminar_sec = course_sections[0] if len(course_sections) == 1 else "A/B"
             events.append(
                 Event(
                     eid=eid,
                     course=course,
                     batch_id=batch.id,
-                    section="A/B",
+                    section=seminar_sec,
                     group=None,
                     length=grid.lab_periods,
                     teacher_ids=lab_tids,
@@ -494,7 +523,7 @@ def _build_events(
         t1 = course.teacher1_id
         t2 = course.teacher2_id
 
-        for section in batch.sections:
+        for section in course_sections:
             if course.is_theory:
                 # Two teachers co-teach theory:
                 # Class 1: personal by Teacher 1
@@ -553,7 +582,12 @@ def _build_events(
                     lab_tids = all_g_tids
 
                 is_075 = (course.credit == 0.75)
-                if is_075 and course.paired_course_id:
+                partner_in_section = bool(
+                    is_075
+                    and course.paired_course_id
+                    and section in active_sections_by_course.get((course.paired_course_id, batch.id), set())
+                )
+                if partner_in_section:
                     # Paired 0.75 credit lab:
                     # Check if partner course was already processed for this section
                     partner_key = (course.paired_course_id, batch.id, section)
@@ -943,7 +977,11 @@ def _max_teacher_capacity_under_h4_h10(
     return dp.get(n_labs, -1), True
 
 
-def validate_db_problem(problem: Problem, db: Session | None = None) -> tuple[list[str], list[str]]:
+def validate_db_problem(
+    problem: Problem,
+    db: Session | None = None,
+    freeze: dict[int, tuple[str, int]] | None = None,
+) -> tuple[list[str], list[str]]:
     """Return (errors, warnings).
 
     Errors make the instance unsolvable. Warnings flag risky situations
@@ -1071,64 +1109,11 @@ def validate_db_problem(problem: Problem, db: Session | None = None) -> tuple[li
                 f"days, but teacher/course slot rules leave insufficient distinct days."
             )
 
-    # 5. Fixed single-slot direct collision checks (Rooms H3, Teachers H2, Cohorts H1)
-    fixed_room_slot: dict[tuple[str, int], list[Event]] = defaultdict(list)
-    fixed_teacher_slot: dict[tuple[str, int], list[Event]] = defaultdict(list)
-    fixed_cohort_slot: dict[tuple[tuple, int], list[Event]] = defaultdict(list)
-    for ev in problem.events:
-        rooms = problem.feasible_rooms(ev)
-        starts = feasible_starts_map[ev.eid]
-        if len(starts) == 1:
-            s0 = next(iter(starts))
-            if len(rooms) == 1 and rooms[0].id not in ("NO_ROOM", "", None):
-                rid = rooms[0].id
-                for t in range(s0, s0 + ev.length):
-                    fixed_room_slot[(rid, t)].append(ev)
-            for t in range(s0, s0 + ev.length):
-                for tid in dict.fromkeys(ev.teacher_ids):
-                    if tid:
-                        fixed_teacher_slot[(tid, t)].append(ev)
-                for ck in problem.cohorts_of(ev):
-                    fixed_cohort_slot[(ck, t)].append(ev)
-
-    reported_fixed_room: set[tuple[str, str]] = set()
-    for (rid, t), cevs in fixed_room_slot.items():
-        if len(cevs) > 1:
-            labels = sorted({e.label for e in cevs})
-            sig = (rid, ", ".join(labels))
-            if sig not in reported_fixed_room:
-                reported_fixed_room.add(sig)
-                rname = problem.rooms[rid].name if rid in problem.rooms else rid
-                errors.append(
-                    f"Fixed Slot Room Collision in {rname} at {grid.describe(t)}: {', '.join(labels)}."
-                )
-
-    reported_fixed_teacher: set[tuple[str, int]] = set()
-    for (tid, t), cevs in fixed_teacher_slot.items():
-        if len(cevs) > 1:
-            key = (tid, t)
-            if key not in reported_fixed_teacher:
-                reported_fixed_teacher.add(key)
-                t_obj = problem.teachers.get(tid)
-                tlabel = f"{t_obj.name} ({t_obj.short})" if t_obj else tid
-                labels = sorted({e.label for e in cevs})
-                errors.append(
-                    f"H2 Teacher Fixed-Slot Conflict — {tlabel} is pinned to multiple classes at "
-                    f"{grid.describe(t)}: {', '.join(labels)}."
-                )
-
-    reported_fixed_cohort: set[tuple[tuple, int]] = set()
-    for (ck, t), cevs in fixed_cohort_slot.items():
-        if len(cevs) > 1:
-            # Skip intentionally paired 0.75-cr labs where G1 and G2 alternate bi-weekly on different courses
-            if len(cevs) == 2 and cevs[0].paired_event_id == cevs[1].eid:
-                continue
-            if (ck, t) not in reported_fixed_cohort:
-                reported_fixed_cohort.add((ck, t))
-                labels = sorted({e.label for e in cevs})
-                errors.append(
-                    f"H1 Student Cohort Fixed-Slot Conflict for {ck} at {grid.describe(t)}: {', '.join(labels)}."
-                )
+    # 5. Direct & saturated-bundle fixed-slot collision checks (Rooms H3, Teachers H2, Cohorts H1)
+    room_cols, teacher_cols, cohort_cols = find_fixed_slot_collisions(problem, freeze=freeze)
+    errors.extend(room_cols)
+    errors.extend(teacher_cols)
+    errors.extend(cohort_cols)
 
     # 6. Room supply
     for kind in {r.kind for r in problem.rooms.values() if r.kind != "no_room"}:

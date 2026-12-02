@@ -12,6 +12,13 @@ from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter
 from sqlalchemy.orm import Session
 
+from routine.models import (
+    format_section_allowed_rooms,
+    format_section_allowed_rooms_text,
+    format_target_sections,
+    parse_section_allowed_rooms,
+)
+
 from app.db import (
     Teacher as TeacherModel,
     Course as CourseModel,
@@ -154,7 +161,7 @@ COURSE_COLUMNS = [
     {
         "key": "allowed_rooms",
         "header": "Allowed Specific Rooms",
-        "desc": "Comma-separated specific room codes/IDs (e.g. 'CSE-101, CSE-102') or blank to use category default.",
+        "desc": "Comma-separated room codes (e.g. 'CSE-105') or per-section ('A:CSE-105; B:CSE-306'), or blank for auto.",
         "sample": "CSE-101, CSE-102",
     },
     {
@@ -162,6 +169,12 @@ COURSE_COLUMNS = [
         "header": "Course Category",
         "desc": "Core Course, Optional II, Optional III. Default: Core Course.",
         "sample": "Core Course",
+    },
+    {
+        "key": "target_sections",
+        "header": "Target Sections",
+        "desc": "Offered section(s): e.g. 'A', 'B', or 'A, B'. Leave blank for all batch sections (or rule-inferred scope for optionals).",
+        "sample": "A, B",
     },
     {
         "key": "periods_per_week",
@@ -221,6 +234,24 @@ ROOM_COLUMNS = [
 # 2. TEMPLATE GENERATION
 # =============================================================================
 
+TEACHER_CSV_SAMPLE_ROWS = [
+    ["Dr. M. M. A. Hashem", "MMA", "CSE", "Active", 8, "No"],
+    ["Dr. Md. Abdul Awal", "AAW", "CSE", "Active", 8, "No"],
+    ["Ms. Dola Das", "DD", "CSE", "Active", 5, "No"],
+    ["Dr. Md. Dulal Hossain", "DH", "MATH", "Active", 5, "No"],
+    ["Mr. Md. Sohag Hossain", "SH", "PHY", "Active", 5, "No"],
+]
+
+COURSE_SAMPLE_ROWS = [
+    ["CSE1203", "Digital Logic Design", "1-2", "Theory", 3.0, "theory", "", "Core Course", "", 3, "IH", "BS"],
+    ["CSE1204", "Digital Logic Design Laboratory", "1-2", "Sessional", 1.5, "hardware_lab_108", "", "Core Course", "", "", "IH", "BS"],
+    ["CHEM1207", "Chemistry", "1-2", "Theory", 3.0, "theory", "", "Core Course", "", 3, "MHM", "MJ"],
+    ["CHEM1208", "Chemistry Laboratory", "1-2", "Sessional", 0.75, "chem_lab", "", "Core Course", "", "", "AM", "RA"],
+    ["CSE4233", "Robotics", "4-2", "Theory", 3.0, "theory", "CSE-502", "Optional II", "B", 3, "SS", "MAN"],
+    ["CSE3200", "System Development Project", "3-2", "Sessional", 1.5, "no_room", "", "Core Course", "", "", "", ""],
+]
+
+
 def generate_csv_template(entity: str) -> bytes:
     """Generate a clean CSV template with header and sample rows."""
     output = io.StringIO()
@@ -229,19 +260,13 @@ def generate_csv_template(entity: str) -> bytes:
     if entity == "teachers":
         headers = [c["header"] for c in TEACHER_COLUMNS]
         writer.writerow(headers)
-        writer.writerow(["Dr. M. M. A. Hashem", "MMA", "CSE", "Active", 8])
-        writer.writerow(["Dr. Md. Abdul Awal", "AAW", "CSE", "Active", 8])
-        writer.writerow(["Ms. Dola Das", "DD", "CSE", "Active", 5])
-        writer.writerow(["Dr. Md. Dulal Hossain", "DH", "MATH", "Active", 5])
-        writer.writerow(["Mr. Md. Sohag Hossain", "SH", "PHY", "Active", 5])
+        for row in TEACHER_CSV_SAMPLE_ROWS:
+            writer.writerow(row)
     elif entity == "courses":
         headers = [c["header"] for c in COURSE_COLUMNS]
         writer.writerow(headers)
-        writer.writerow(["CSE1203", "Digital Logic Design", "1-2", "Theory", 3.0, "theory", "Core Course", 3, "IH", "BS"])
-        writer.writerow(["CSE1204", "Digital Logic Design Laboratory", "1-2", "Sessional", 1.5, "hardware_lab_108", "Core Course", "", "IH", "BS"])
-        writer.writerow(["CHEM1207", "Chemistry", "1-2", "Theory", 3.0, "theory", "Core Course", 3, "MHM", "MJ"])
-        writer.writerow(["CHEM1208", "Chemistry Laboratory", "1-2", "Sessional", 0.75, "chem_lab", "Core Course", "", "AM", "RA"])
-        writer.writerow(["CSE3200", "System Development Project", "3-2", "Sessional", 1.5, "no_room", "Core Course", "", "", ""])
+        for row in COURSE_SAMPLE_ROWS:
+            writer.writerow(row)
     elif entity == "rooms":
         headers = [c["header"] for c in ROOM_COLUMNS]
         writer.writerow(headers)
@@ -379,23 +404,41 @@ def generate_excel_template(entity: str, db: Optional[Session] = None) -> bytes:
     elif entity == "courses":
         ws.title = "Courses"
         headers = [c["header"] for c in COURSE_COLUMNS]
-        sample_rows = [
-            ["CSE1203", "Digital Logic Design", "1-2", "Theory", 3.0, "theory", "Core Course", 3, "IH", "BS"],
-            ["CSE1204", "Digital Logic Design Laboratory", "1-2", "Sessional", 1.5, "hardware_lab_108", "Core Course", "", "IH", "BS"],
-            ["CHEM1207", "Chemistry", "1-2", "Theory", 3.0, "theory", "Core Course", 3, "MHM", "MJ"],
-            ["CHEM1208", "Chemistry Laboratory", "1-2", "Sessional", 0.75, "chem_lab", "Core Course", "", "AM", "RA"],
-            ["CSE3200", "System Development Project", "3-2", "Sessional", 1.5, "no_room", "Core Course", "", "", ""],
-        ]
+        sample_rows = COURSE_SAMPLE_ROWS
         _style_excel_sheet(ws, headers, sample_rows, COURSE_COLUMNS)
         _add_instruction_sheet(
             wb,
             "Courses",
             [
-                {**c, "allowed": "1-1, 1-2, 2-1, 2-2, 3-1, 3-2, 4-1, 4-2" if c["key"] == "batch" else ("Theory, Sessional" if c["key"] == "type" else ("theory, cse_lab, hardware_lab_107, hardware_lab_108, seminar_501, chem_lab, phy_lab, hum_lab, ece_lab, eee_lab, mecha_lab, no_room" if c["key"] == "room_kind" else ("3.0, 1.5, 0.75" if c["key"] == "credit" else "Teacher Short Code")))}
+                {
+                    **c,
+                    "allowed": (
+                        "1-1, 1-2, 2-1, 2-2, 3-1, 3-2, 4-1, 4-2"
+                        if c["key"] == "batch"
+                        else (
+                            "Theory, Sessional"
+                            if c["key"] == "type"
+                            else (
+                                "theory, cse_lab, hardware_lab_107, hardware_lab_108, seminar_501, chem_lab, phy_lab, hum_lab, ece_lab, eee_lab, mecha_lab, no_room"
+                                if c["key"] == "room_kind"
+                                else (
+                                    "3.0, 1.5, 0.75"
+                                    if c["key"] == "credit"
+                                    else (
+                                        "A, B, or A, B (blank = all)"
+                                        if c["key"] == "target_sections"
+                                        else "Teacher Short Code"
+                                    )
+                                )
+                            )
+                        )
+                    ),
+                }
                 for c in COURSE_COLUMNS
             ],
             [
                 "Batch must match one of the 8 academic terms (1-1 through 4-2).",
+                "Target Sections lets you restrict an optional/elective course to Section 'A' or Section 'B' only (leave blank for all sections).",
                 "Teacher 1 and Teacher 2 can be given by teacher Short Code (e.g. 'MMA', 'DD') or full name.",
                 "For Theory courses: 'Periods Per Week' is typically 3 (or 2).",
                 "For Sessional courses: Leave 'Periods Per Week' empty; the system automatically allocates contiguous 3-period lab sessions.",
@@ -468,13 +511,7 @@ def generate_excel_template(entity: str, db: Optional[Session] = None) -> bytes:
 
         # Add Courses sheet
         ws_c = wb.create_sheet(title="Courses")
-        _style_excel_sheet(ws_c, [c["header"] for c in COURSE_COLUMNS], [
-            ["CSE1203", "Digital Logic Design", "1-2", "Theory", 3.0, "theory", "Core Course", 3, "IH", "BS"],
-            ["CSE1204", "Digital Logic Design Laboratory", "1-2", "Sessional", 1.5, "hardware_lab_108", "Core Course", "", "IH", "BS"],
-            ["CHEM1207", "Chemistry", "1-2", "Theory", 3.0, "theory", "Core Course", 3, "MHM", "MJ"],
-            ["CHEM1208", "Chemistry Laboratory", "1-2", "Sessional", 0.75, "chem_lab", "Core Course", "", "AM", "RA"],
-            ["CSE3200", "System Development Project", "3-2", "Sessional", 1.5, "no_room", "Core Course", "", "", ""],
-        ], COURSE_COLUMNS)
+        _style_excel_sheet(ws_c, [c["header"] for c in COURSE_COLUMNS], COURSE_SAMPLE_ROWS, COURSE_COLUMNS)
 
         # Add Rooms sheet
         ws_r = wb.create_sheet(title="Rooms")
@@ -527,6 +564,31 @@ def export_teachers(db: Session, fmt: str = "xlsx") -> Tuple[bytes, str, str]:
     return buf.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "teachers_export.xlsx"
 
 
+def _format_course_category(category: Optional[str]) -> str:
+    if category == "optional_ii":
+        return "Optional II"
+    if category == "optional_iii":
+        return "Optional III"
+    return "Core Course"
+
+
+def _parse_course_category(raw: Optional[str]) -> str:
+    cat = (raw or "core").lower().strip()
+    if "opt" in cat:
+        if "iii" in cat or "3" in cat:
+            return "optional_iii"
+        if "ii" in cat or "2" in cat:
+            return "optional_ii"
+    return "core"
+
+
+def _format_course_allowed_rooms_cell(c: CourseModel) -> str:
+    sec_rms = parse_section_allowed_rooms(getattr(c, "section_allowed_rooms", None))
+    if sec_rms:
+        return format_section_allowed_rooms_text(sec_rms)
+    return c.allowed_rooms or ""
+
+
 def export_courses(db: Session, fmt: str = "xlsx", batch_id: Optional[str] = None) -> Tuple[bytes, str, str]:
     """Export courses across all terms (or a specific term) to CSV or Excel."""
     query = db.query(CourseModel)
@@ -540,7 +602,7 @@ def export_courses(db: Session, fmt: str = "xlsx", batch_id: Optional[str] = Non
     for c in courses:
         t1_short = teacher_map.get(c.teacher1_id, "")
         t2_short = teacher_map.get(c.teacher2_id, "")
-        cat_disp = c.category.replace("_", " ").title() if c.category else "Core Course"
+        cat_disp = _format_course_category(c.category)
         rows.append([
             c.id,
             c.title,
@@ -548,8 +610,9 @@ def export_courses(db: Session, fmt: str = "xlsx", batch_id: Optional[str] = Non
             c.kind.title(),
             c.credit,
             c.room_kind,
-            c.allowed_rooms or "",
+            _format_course_allowed_rooms_cell(c),
             cat_disp,
+            c.target_sections or "",
             c.periods_per_week if c.kind == "theory" else "",
             t1_short,
             t2_short,
@@ -627,7 +690,7 @@ def export_all_in_one(db: Session) -> Tuple[bytes, str, str]:
     for c in courses:
         t1_short = teacher_map.get(c.teacher1_id, "")
         t2_short = teacher_map.get(c.teacher2_id, "")
-        cat_disp = c.category.replace("_", " ").title() if c.category else "Core Course"
+        cat_disp = _format_course_category(c.category)
         c_rows.append([
             c.id,
             c.title,
@@ -635,8 +698,9 @@ def export_all_in_one(db: Session) -> Tuple[bytes, str, str]:
             c.kind.title(),
             c.credit,
             c.room_kind,
-            c.allowed_rooms or "",
+            _format_course_allowed_rooms_cell(c),
             cat_disp,
+            c.target_sections or "",
             c.periods_per_week if c.kind == "theory" else "",
             t1_short,
             t2_short,
@@ -913,18 +977,35 @@ def import_courses_data(file_bytes: bytes, filename: str, db: Session, sync_assi
         except (ValueError, TypeError):
             credit = 3.0 if kind == "theory" else 1.5
 
-        # Specific allowed rooms (if specified)
+        valid_batch_secs = [
+            s.strip() for s in (valid_batches[batch_id].sections or "").split(",") if s.strip()
+        ] or ["A", "B"]
+
+        # Specific allowed rooms (supports shared 'CSE-105' OR per-section 'A:CSE-105; B:CSE-306')
+        has_allowed_rooms_col = any(
+            k in r for k in ("allowed_specific_rooms", "allowed_rooms", "specific_rooms")
+        )
         allowed_rooms_raw = (r.get("allowed_specific_rooms") or r.get("allowed_rooms") or r.get("specific_rooms") or "").strip()
-        allowed_rooms = ",".join([r_id.strip() for r_id in allowed_rooms_raw.split(",") if r_id.strip()]) if allowed_rooms_raw else None
+        if allowed_rooms_raw and (":" in allowed_rooms_raw or "=" in allowed_rooms_raw):
+            allowed_rooms = None
+            section_allowed_rooms_val = format_section_allowed_rooms(allowed_rooms_raw, valid_batch_secs)
+        else:
+            allowed_rooms = ",".join([r_id.strip() for r_id in allowed_rooms_raw.split(",") if r_id.strip()]) if allowed_rooms_raw else None
+            section_allowed_rooms_val = None
 
         # Category
-        cat_raw = (r.get("course_category") or r.get("category") or "core").lower().strip()
-        if "opt" in cat_raw and "3" in cat_raw:
-            category = "optional_iii"
-        elif "opt" in cat_raw and "2" in cat_raw:
-            category = "optional_ii"
-        else:
-            category = "core"
+        category = _parse_course_category(r.get("course_category") or r.get("category"))
+
+        # Target Sections (optional section offering restriction, e.g. 'A', 'B', 'A,B')
+        has_target_sec_col = any(k in r for k in ("target_sections", "sections", "section", "target_section"))
+        target_sec_raw = (
+            r.get("target_sections")
+            or r.get("sections")
+            or r.get("section")
+            or r.get("target_section")
+            or ""
+        )
+        target_sections_val = format_target_sections(target_sec_raw, valid_batch_secs)
 
         # Periods per week (Theory)
         periods_raw = r.get("periods_per_week") or r.get("periods")
@@ -951,8 +1032,11 @@ def import_courses_data(file_bytes: bytes, filename: str, db: Session, sync_assi
             course.room_kind = room_kind
             course.credit = credit
             course.category = category
-            if allowed_rooms is not None or "allowed_rooms" in r or "allowed_specific_rooms" in r:
+            if target_sections_val is not None or has_target_sec_col:
+                course.target_sections = target_sections_val
+            if has_allowed_rooms_col:
                 course.allowed_rooms = allowed_rooms
+                course.section_allowed_rooms = section_allowed_rooms_val
             course.periods_per_week = periods_per_week
             course.blocks_per_week = blocks_per_week
             if t1_id or t1_raw == "":
@@ -970,7 +1054,9 @@ def import_courses_data(file_bytes: bytes, filename: str, db: Session, sync_assi
                 room_kind=room_kind,
                 credit=credit,
                 category=category,
+                target_sections=target_sections_val,
                 allowed_rooms=allowed_rooms,
+                section_allowed_rooms=section_allowed_rooms_val,
                 periods_per_week=periods_per_week,
                 blocks_per_week=blocks_per_week,
                 teacher1_id=t1_id,

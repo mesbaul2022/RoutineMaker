@@ -3355,6 +3355,68 @@ div.working-days-pills label.day-pill.selected,
   white-space: nowrap;
 }
 
+.badge-sec-scope {
+  background: #EDE9FE;
+  color: #5B21B6;
+  border: 1px solid #DDD6FE;
+  font-weight: 700;
+  font-size: 0.72rem;
+}
+
+.assign-sec-scope-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  background: #F8FAFC;
+  border: 1px solid #CBD5E1;
+  border-radius: 8px;
+  padding: 0.25rem 0.55rem;
+}
+
+.assign-sec-scope-label {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #475569;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.assign-sec-select {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--navy-deep);
+  background: #FFFFFF;
+  border: 1px solid #CBD5E1;
+  border-radius: 6px;
+  padding: 0.2rem 0.45rem;
+  cursor: pointer;
+}
+
+.assign-sec-select.is-restricted {
+  border-color: #C4B5FD;
+  background: #F5F3FF;
+  color: #5B21B6;
+}
+
+.persec-room-tab {
+  border: 1px solid #CBD5E1;
+  background: #FFFFFF;
+  color: #334155;
+  border-radius: 6px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  padding: 0.3rem 0.65rem;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.persec-room-tab.active {
+  background: #1D4ED8;
+  color: #FFFFFF;
+  border-color: #1D4ED8;
+}
+
 
 
 

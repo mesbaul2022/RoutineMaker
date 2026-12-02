@@ -10,7 +10,18 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from .models import SESSIONAL, THEORY, Batch, Course, Event, Problem, Room, Teacher
+from .models import (
+    SESSIONAL,
+    THEORY,
+    Batch,
+    Course,
+    Event,
+    Problem,
+    Room,
+    Teacher,
+    parse_section_allowed_rooms,
+    parse_target_sections,
+)
 from .timegrid import TimeGrid
 
 DEFAULT_HOME_ROOMS = {
@@ -50,6 +61,7 @@ DEFAULT_OPTIONS = {
         "lab_room_priority": 2,
         "same_course_consecutive": 30,
         "teacher_extra_lab_day": 120,
+        "homeroom_preference": 10,
     },
     "solver": {"max_seconds": 180, "workers": 8, "log": False},
 }
@@ -171,6 +183,10 @@ def _make_course(c: dict) -> Course:
         teacher1_id=t1,
         teacher2_id=t2,
         teachers=teachers_dict,
+        allowed_rooms=c.get("allowed_rooms") or [],
+        section_allowed_rooms=parse_section_allowed_rooms(c.get("section_allowed_rooms")),
+        category=c.get("category"),
+        allowed_sections=parse_target_sections(c.get("allowed_sections") or c.get("target_sections")),
     )
 
 
@@ -180,16 +196,22 @@ def _build_events(
     events: list[Event] = []
     eid = 0
     lab_section_events: dict[tuple[str, str, str], Event] = {}
+    active_sections_by_course: dict[tuple[str, str], set[str]] = {
+        (c.code, c.batch): set(c.active_sections(batches[c.batch]))
+        for c in courses
+        if c.batch in batches
+    }
 
     for course in courses:
         batch = batches.get(course.batch)
         if not batch:
             continue
+        course_sections = course.active_sections(batch)
 
         clean_code = course.code.replace(" ", "").upper()
         if clean_code in ("CSE3200", "CSE4000") or clean_code.startswith("CSE4000"):
             n_blocks = course.blocks_per_week or (2 if course.credit == 3.0 else 1)
-            for section in batch.sections:
+            for section in course_sections:
                 for k in range(n_blocks):
                     events.append(
                         Event(
@@ -214,7 +236,7 @@ def _build_events(
             lab_tids = [t for t in [course.teacher1_id, course.teacher2_id] if t]
             if not lab_tids:
                 all_g_tids = []
-                for s in batch.sections:
+                for s in course_sections:
                     for g in batch.groups:
                         for tid in course.lab_teachers(s, g):
                             if tid and tid not in all_g_tids:
@@ -223,12 +245,13 @@ def _build_events(
             if not lab_tids:
                 lab_tids = ["km_azharul_hasan", "kazi_saeed_alam"]
 
+            seminar_sec = course_sections[0] if len(course_sections) == 1 else "A/B"
             events.append(
                 Event(
                     eid=eid,
                     course=course,
                     batch_id=batch.id,
-                    section="A/B",
+                    section=seminar_sec,
                     group=None,
                     length=grid.lab_periods,
                     teacher_ids=lab_tids,
@@ -243,7 +266,7 @@ def _build_events(
         t1 = course.teacher1_id
         t2 = course.teacher2_id
 
-        for section in batch.sections:
+        for section in course_sections:
             if course.is_theory:
                 for k in range(course.periods_per_week):
                     if t1 and t2 and t1 != t2:
@@ -311,7 +334,7 @@ def _build_events(
                 lab_tids = [t for t in [t1, t2] if t]
                 is_075 = (course.credit == 0.75)
 
-                if is_075 and course.paired_course_id:
+                if is_075 and course.paired_course_id and section in active_sections_by_course.get((course.paired_course_id, batch.id), set()):
                     partner_key = (course.paired_course_id, batch.id, section)
                     if partner_key in lab_section_events:
                         partner_ev = lab_section_events[partner_key]
@@ -427,7 +450,7 @@ def validate(problem: Problem) -> tuple[list[str], list[str]]:
     for c in problem.courses:
         if not c.is_theory:
             continue
-        for section in problem.batches[c.batch].sections:
+        for section in c.active_sections(problem.batches[c.batch]):
             t = c.theory_teacher(section)
             tids = t if isinstance(t, list) else ([t] if t else [])
             for tid in tids:

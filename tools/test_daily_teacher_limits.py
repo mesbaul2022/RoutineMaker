@@ -174,7 +174,7 @@ def test_cotaught_pinned_slots_and_h2_fixed_diagnostics() -> None:
     errs_h2, _ = validate_db_problem(prob_h2)
     assert any("H2 Teacher Fixed-Slot Conflict" in e for e in errs_h2), f"Expected H2 conflict error, got {errs_h2}"
     diag_h2 = diagnose_infeasibility(prob_h2)
-    assert any("H2 Teacher Fixed-Slot Collision" in d for d in diag_h2), f"Expected H2 diagnosis, got {diag_h2}"
+    assert any("H2 Teacher Fixed-Slot Conflict" in d for d in diag_h2), f"Expected H2 diagnosis, got {diag_h2}"
     assert all("Combined H10/H12" not in d for d in diag_h2), f"Must NOT blame H10/H12 for H2 pin conflict: {diag_h2}"
     print("[PASS] Co-taught pinned slots swap roles cleanly AND H2 fixed-slot collisions report accurately (never falsely blaming H10/H12)!")
 

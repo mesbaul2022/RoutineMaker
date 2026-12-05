@@ -54,7 +54,11 @@
 
 ## 1. Executive Overview & System Architecture
 
+<<<<<<< HEAD
 **RoutineMaker** (titled **Department Routine Maker** across the departmental dashboard) solves the NP-hard University Timetabling Problem (UTP) for **KUET Department of Computer Science and Engineering** using **Google OR-Tools CP-SAT**. Unlike greedy swap heuristics that fail under tight faculty, laboratory, and room coupling, the platform models all institutional scheduling policies as an exact Constraint Programming and Linear Integer Optimization problem supported by:
+=======
+The ** Routine Maker** solves the NP-hard departmental University Timetabling Problem (UTP) using **Google OR-Tools CP-SAT**. Rather than relying on heuristic swaps that break when constraints interact tightly, the system encodes all institutional rules as an exact constraint satisfaction and linear optimization program backed by a mathematical pre-solve prover, a post-solve ablation diagnostician, and a full-featured interactive web application.
+>>>>>>> aa28e6836a926f35d641b48913711b4dbc86a906
 
 1. **An Exact Pre-Solve Feasibility Prover (`validate_db_problem`)**: Detects direct and saturated co-taught fixed-slot collisions, checks Kuhn bipartite matchings for distinct-day theory spreads and daily caps, and computes exact per-teacher weekly period ceilings under consecutive-class rules via per-day bitmask enumeration and cross-day dynamic programming before CP-SAT is invoked.
 2. **A Three-Stage Warm-Start CP-SAT Engine (`RoutineScheduler`)**: Finds an initial feasible assignment, polishes high-impact laboratory dispersion and room affinity (`S11`, `S9`), and optimizes the full 12-term soft objective (`S1`–`S12`) while enforcing all 14 hard constraints (`H0`–`H13`) plus optional Incremental Freeze pins.

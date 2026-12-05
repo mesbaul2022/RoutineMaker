@@ -41,7 +41,7 @@
 
 ## 1. Executive Overview & System Architecture
 
-The **KUET CSE Class Routine Maker** solves the NP-hard departmental University Timetabling Problem (UTP) using **Google OR-Tools CP-SAT**. Rather than relying on heuristic swaps that break when constraints interact tightly, the system encodes all institutional rules as an exact constraint satisfaction and linear optimization program backed by a mathematical pre-solve prover, a post-solve ablation diagnostician, and a full-featured interactive web application.
+The ** Routine Maker** solves the NP-hard departmental University Timetabling Problem (UTP) using **Google OR-Tools CP-SAT**. Rather than relying on heuristic swaps that break when constraints interact tightly, the system encodes all institutional rules as an exact constraint satisfaction and linear optimization program backed by a mathematical pre-solve prover, a post-solve ablation diagnostician, and a full-featured interactive web application.
 
 Key capabilities handled natively:
 - **Project-Tailored Home Dashboard & Onboarding**: Landing portal (`🏠 Home`) displaying live active terms, department schedule topology, resource KPIs, and a 5-step quick-start guide for first-time coordinators.

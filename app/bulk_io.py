@@ -185,13 +185,13 @@ COURSE_COLUMNS = [
     {
         "key": "teacher1_short",
         "header": "Teacher 1 (Short Code)",
-        "desc": "Short code of 1st assigned teacher (e.g. 'IH', 'MMA', 'AAW'). Optional.",
+        "desc": "Short code of Teacher 1 (e.g. 'IH', 'MMA', 'AAW'). Optional.",
         "sample": "IH",
     },
     {
         "key": "teacher2_short",
         "header": "Teacher 2 (Short Code)",
-        "desc": "Short code of 2nd assigned co-teacher (e.g. 'BS', 'DD', 'KSA'). Optional.",
+        "desc": "Short code of Teacher 2 (e.g. 'BS', 'DD', 'KSA'). Optional.",
         "sample": "BS",
     },
 ]

@@ -48,7 +48,20 @@ function setupNavigation() {
   });
 }
 
+function enterMainApp() {
+  if (document.body.classList.contains("welcome-active")) {
+    document.body.classList.remove("welcome-active");
+    document.body.classList.add("app-entered");
+  }
+  switchTab("home");
+  window.scrollTo({ top: 0, behavior: "instant" });
+}
+
 function switchTab(tabId) {
+  if (document.body.classList.contains("welcome-active")) {
+    document.body.classList.remove("welcome-active");
+    document.body.classList.add("app-entered");
+  }
   state.activeTab = tabId;
   document.querySelectorAll(".nav-tab").forEach((btn) => {
     btn.classList.toggle("active", btn.getAttribute("data-tab") === tabId);
@@ -2728,7 +2741,7 @@ function renderCourses() {
             <h2>${escapeHtml(b.name)} <span style="font-size: 0.9rem; opacity: 0.85;">(${b.id})</span></h2>
             ${statusBtn}
           </div>
-          <span class="badge" style="background: rgba(255,255,255,0.2); color: #FFF; font-weight: 600;">${list.length} courses</span>
+          <span class="badge batch-count-pill">${list.length} courses</span>
         </div>
         ${inactiveBanner}
         <div class="table-responsive">
@@ -2838,30 +2851,30 @@ function renderCourseRow(batch, course) {
       <td>${availBtn}</td>
       <td>
         ${(() => {
-          const roomNameFor = (rid) => {
-            const r = (state.rooms || []).find((rm) => rm.id === rid);
-            return r ? r.name : rid;
-          };
-          const secRooms = course.section_allowed_rooms && Object.keys(course.section_allowed_rooms).length > 0 ? course.section_allowed_rooms : null;
-          if (secRooms) {
-            const fullParts = Object.keys(secRooms).sort().map((s) => `Sec ${s}: ${(secRooms[s] || []).map(roomNameFor).join(", ")}`);
-            const shortParts = Object.keys(secRooms).sort().map((s) => `${s}:${(secRooms[s] || []).join(",")}`);
-            let shortDisp = shortParts.join(" · ");
-            if (shortDisp.length > 34) shortDisp = `${shortParts[0]} +${shortParts.length - 1} sec`;
-            return `
+      const roomNameFor = (rid) => {
+        const r = (state.rooms || []).find((rm) => rm.id === rid);
+        return r ? r.name : rid;
+      };
+      const secRooms = course.section_allowed_rooms && Object.keys(course.section_allowed_rooms).length > 0 ? course.section_allowed_rooms : null;
+      if (secRooms) {
+        const fullParts = Object.keys(secRooms).sort().map((s) => `Sec ${s}: ${(secRooms[s] || []).map(roomNameFor).join(", ")}`);
+        const shortParts = Object.keys(secRooms).sort().map((s) => `${s}:${(secRooms[s] || []).join(",")}`);
+        let shortDisp = shortParts.join(" · ");
+        if (shortDisp.length > 34) shortDisp = `${shortParts[0]} +${shortParts.length - 1} sec`;
+        return `
               <span class="badge" style="background: #EEF2FF; color: #4338CA; border: 1px solid #C7D2FE; font-weight: 700; display: inline-flex; align-items: center; gap: 0.25rem;" title="${escapeHtml(fullParts.join(' | '))}">
                 🔀 ${escapeHtml(shortDisp)}
               </span>
               <div style="font-size: 0.72rem; color: #4F46E5; margin-top: 3px; font-weight: 600;">Per-Section Room(s)</div>
             `;
-          }
-          if (course.allowed_rooms && course.allowed_rooms.length > 0) {
-            const roomNames = course.allowed_rooms.map(roomNameFor);
-            let shortDisplay = roomNames.join(", ");
-            if (shortDisplay.length > 32) {
-              shortDisplay = `${roomNames[0]} +${roomNames.length - 1} more`;
-            }
-            return `
+      }
+      if (course.allowed_rooms && course.allowed_rooms.length > 0) {
+        const roomNames = course.allowed_rooms.map(roomNameFor);
+        let shortDisplay = roomNames.join(", ");
+        if (shortDisplay.length > 32) {
+          shortDisplay = `${roomNames[0]} +${roomNames.length - 1} more`;
+        }
+        return `
               <span class="badge" style="background: #EEF2FF; color: #3730A3; border: 1px solid #C7D2FE; font-weight: 700; display: inline-flex; align-items: center; gap: 0.25rem;" title="Specific Assigned Rooms: ${escapeHtml(roomNames.join(', '))}">
                 🎯 ${escapeHtml(shortDisplay)}
               </span>
@@ -3466,7 +3479,7 @@ function renderAssignments() {
             <h2>${escapeHtml(b.name)} (${b.id}) — Course Assignments</h2>
             <span class="badge" style="background: #ECFDF5; color: #065F46; border: 1px solid #A7F3D0; font-weight: 700;">🟢 Running Term</span>
           </div>
-          <span class="badge" style="background: rgba(255,255,255,0.2); color: #FFF; font-weight: 600;">${batchCourses.length} courses</span>
+          <span class="badge batch-count-pill">${batchCourses.length} courses</span>
         </div>
         <div>
           ${batchCourses
@@ -3602,9 +3615,9 @@ function renderCourseAssignmentCard(batch, course, assignMap) {
       <div class="slot-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; margin-top: 0.75rem;">
         <div class="slot-box">
           <div class="slot-box-header">
-            <span class="slot-tag">Teacher 1 (Primary)</span>
+            <span class="slot-tag">Teacher 1</span>
             <span style="font-size: 0.75rem; color: var(--text-muted); font-weight: 600;">
-              ${isTheory ? '1st Personal Theory Class' : 'Lab Co-Teacher'}
+              ${isTheory ? '1st Personal Theory Class' : 'Lab Instructor'}
             </span>
           </div>
           <select id="sel1_${safeCid}" onchange="handleCourseTeachersChange('${escapeHtml(course.id)}')">
@@ -3616,9 +3629,9 @@ function renderCourseAssignmentCard(batch, course, assignMap) {
 
         <div class="slot-box">
           <div class="slot-box-header">
-            <span class="slot-tag">Teacher 2 (Co-Teacher)</span>
+            <span class="slot-tag">Teacher 2</span>
             <span style="font-size: 0.75rem; color: var(--text-muted); font-weight: 600;">
-              ${isTheory ? '2nd Personal Theory Class' : 'Lab Co-Teacher'}
+              ${isTheory ? '2nd Personal Theory Class' : 'Lab Instructor'}
             </span>
           </div>
           <select id="sel2_${safeCid}" onchange="handleCourseTeachersChange('${escapeHtml(course.id)}')">
@@ -3804,12 +3817,12 @@ function onGenModeChange(mode) {
     incLabel?.classList.add("selected");
     fullLabel?.classList.remove("selected");
     if (freezeCard) freezeCard.style.display = "block";
-    if (btnText) btnText.textContent = "🚀 Schedule Routine (Preserve Selected Terms)";
+    if (btnText) btnText.textContent = "🚀 Schedule Routine";
   } else {
     fullLabel?.classList.add("selected");
     incLabel?.classList.remove("selected");
     if (freezeCard) freezeCard.style.display = "none";
-    if (btnText) btnText.textContent = "🚀 Generate Full Routine (Rebuild All)";
+    if (btnText) btnText.textContent = "🚀 Rebuild Full Routine";
   }
 }
 
@@ -3821,7 +3834,7 @@ async function renderFreezeBatchSelector() {
   activeBatches.sort((a, b) => curriculumSortKey(a.id) - curriculumSortKey(b.id));
 
   if (activeBatches.length === 0) {
-    container.innerHTML = `<div style="color: var(--text-muted); font-size: 0.85rem; padding: 1rem;">No active running terms. Turn ON running terms in Courses tab first.</div>`;
+    container.innerHTML = `<div style="color: var(--text-muted); font-size: 0.85rem; padding: 1rem;">No active terms. Turn ON terms in the Courses tab first.</div>`;
     return;
   }
 
@@ -3831,8 +3844,8 @@ async function renderFreezeBatchSelector() {
     // If only one active batch is running, do NOT lock it by default (default to Schedule Fresh)
     const isChecked = activeBatches.length > 1 ? hasScheduled : false;
     const badgeHtml = isChecked
-      ? `<span class="freeze-badge-locked">🔒 Keep Unchanged</span>`
-      : `<span class="freeze-badge-fresh">⚡ Schedule Fresh</span>`;
+      ? `<span class="freeze-badge-locked">🔒 Locked</span>`
+      : `<span class="freeze-badge-fresh">⚡ Fresh</span>`;
 
     html += `
       <label class="freeze-item ${isChecked ? "frozen" : "unfrozen"}" id="freeze-item-${b.id}">
@@ -3860,10 +3873,10 @@ function onFreezeCheckboxToggle(batchId, isChecked) {
     if (badge) {
       if (isChecked) {
         badge.className = "freeze-badge-locked";
-        badge.innerHTML = "🔒 Keep Unchanged";
+        badge.innerHTML = "🔒 Locked";
       } else {
         badge.className = "freeze-badge-fresh";
-        badge.innerHTML = "⚡ Schedule Fresh";
+        badge.innerHTML = "⚡ Fresh";
       }
     }
   }
@@ -3923,8 +3936,8 @@ async function handleGenerateRoutine() {
     btn.disabled = false;
     spinner.style.display = "none";
     btnText.textContent = mode === "incremental"
-      ? "🚀 Schedule Routine (Preserve Selected Terms)"
-      : "🚀 Generate Full Routine (Rebuild All)";
+      ? "🚀 Schedule Routine"
+      : "🚀 Rebuild Full Routine";
   }
 }
 

@@ -183,8 +183,8 @@ Defined in [`COURSE_COLUMNS`](app/bulk_io.py#L124-L197) and imported via [`impor
 | `Course Category` | No | `Core Course`, `Optional II`, `Optional III` | Electives (`Optional II`/`III`) only schedule when at least 1 teacher is assigned (`_parse_course_category` accepts both `II`/`III` and `2`/`3`) |
 | `Target Sections` | No | `A`, `B`, `A, B`, or blank | Restricts course offering to specific section(s) (e.g. `B` for Section B Only); blank uses all batch sections (or slot-rule inference for optionals) |
 | `Periods Per Week` | No | Integer (`2` or `3`) | Theory meetings per week (default `3`); leave blank for Sessional courses |
-| `Teacher 1 (Short Code)` | No | Existing Teacher Short Code / Name / ID | Primary lecturer or 1st lab instructor, e.g., `IH` |
-| `Teacher 2 (Short Code)` | No | Existing Teacher Short Code / Name / ID | Theory co-teacher or 2nd lab instructor, e.g., `BS` |
+| `Teacher 1 (Short Code)` | No | Existing Teacher Short Code / Name / ID | 1st theory lecturer or lab instructor (`Teacher 1`), e.g., `IH` |
+| `Teacher 2 (Short Code)` | No | Existing Teacher Short Code / Name / ID | 2nd theory lecturer or lab instructor (`Teacher 2`), e.g., `BS` |
 
 ##### 3. Classrooms & Labs Format (`Rooms` sheet or `rooms.csv` / `rooms.xlsx`)
 Defined in [`ROOM_COLUMNS`](app/bulk_io.py#L199-L234) and imported via [`import_rooms_data`](app/bulk_io.py#L1092-L1149):
@@ -281,7 +281,7 @@ Two major enhancements give coordinators pinpoint control over classrooms and la
   - Meeting 2 (`k=1`): `[T2]` individual
   - Meeting 3 (`k>=2`): `[T1, T2]` joint shared class (`is_shared=True`, displayed `T1/T2`)
 - **Lab Co-Teaching**: Every weekly or alternating lab is conducted jointly by `[T1, T2]` (displayed `T1+T2`).
-- **H8 Batch-Scoped Theory Limit**: Within any single active batch (`1-1`..`4-2`), a teacher may hold **at most one distinct theory course** across both primary and co-teacher roles (`validate_db_problem`, [`tools/verify.py#L144-L157`](tools/verify.py#L144-L157)). Holding theory courses in *separate* batches is permitted.
+- **H8 Batch-Scoped Theory Limit**: Within any single active batch (`1-1`..`4-2`), a teacher may hold **at most one distinct theory course** across both `Teacher 1` and `Teacher 2` roles (`validate_db_problem`, [`tools/verify.py#L144-L157`](tools/verify.py#L144-L157)). Holding theory courses in *separate* batches is permitted.
 
 ---
 
@@ -402,7 +402,7 @@ Every schedule accepted by the system satisfies **all 14 hard constraints (`H0`â
 - **Rule**: A teacher cannot teach in any slot in $U(T)$, built from daily/weekly `TeacherUnavailable` records plus `status == "on_leave"` ($U(T) = \{0..n_{\text{slots}}-1\}$) ([`app/db_loader.py#L224-L288`](app/db_loader.py#L224-L288)). Enforced via start pruning and `lit == 0` in [`_c_teacher_conflicts`](routine/scheduler.py#L220-L227).
 
 #### H8: One Theory Course per Batch per Teacher
-- **Rule**: Within any single active batch $b$, each teacher may teach at most **1 distinct theory course** across primary & co-teacher assignments ([`validate_db_problem`](app/db_loader.py#L1053-L1068), [`tools/verify.py#L144-L157`](tools/verify.py#L144-L157)).
+- **Rule**: Within any single active batch $b$, each teacher may teach at most **1 distinct theory course** across `Teacher 1` & `Teacher 2` assignments ([`validate_db_problem`](app/db_loader.py#L1053-L1068), [`tools/verify.py#L144-L157`](tools/verify.py#L144-L157)).
 
 #### H9: Conditional Lab Group Sync & Paired 0.75-Credit Lab Sync
 1. **Conditional Group Lab Sync** ([`_c_sync_group_labs`](routine/scheduler.py#L285-L352)): Locks $S_{e_1} = S_{e_2} = \dots$ when `sync_group_labs=True` **only if**:

@@ -370,7 +370,7 @@ def _render_table(problem: Problem, cells) -> str:
                         for e in cell["entries"]:
                             tag = f"<b>{html.escape(e['code'])}</b>"
                             if e.get("is_fixed_slot"):
-                                tag += " <span class='badge-fixed' title='Pre-assigned / Fixed Slot (Constraint 3)' style='font-size:0.65rem; background:#EFF6FF; color:#1D4ED8; border:1px solid #BFDBFE; border-radius:3px; padding:1px 3px; font-weight:700;'>📌 Fixed</span>"
+                                tag += " <span class='badge-fixed' title='Pre-assigned / Fixed Slot (Constraint 3)' style='font-size:0.65rem; background:#EFF6FF; color:#1D4ED8; border:1px solid #BFDBFE; border-radius:3px; padding:1px 3px; font-weight:700;'>📌</span>"
                             clean_curr_code = e["code"].replace(" ", "").upper()
                             if e.get("is_project"):
                                 inner.append(f"<div class='ent'>{tag}</div>")
@@ -2147,7 +2147,7 @@ footer {{
   }}
   nav, footer, .master-subnav-toolbar, .teacher-filter-toolbar,
   .routine-download-bar, .master-controls, .dept-pill-group,
-  .teacher-filter-status button {{
+  .teacher-filter-status button, .badge-fixed {{
     display: none !important;
   }}
   section[hidden] {{
@@ -2529,8 +2529,8 @@ function downloadElementAsPDF(element, filename, format, btn) {
     }
   });
 
-  // Strip UI toolbars, download bars, search inputs, and buttons from PDF export
-  clone.querySelectorAll('.routine-download-bar, .master-subnav-toolbar, .teacher-filter-toolbar, button, input, .master-controls, .dept-pill-group, .teacher-filter-status').forEach(el => el.remove());
+  // Strip UI toolbars, download bars, search inputs, buttons, and fixed-slot badges from PDF export
+  clone.querySelectorAll('.routine-download-bar, .master-subnav-toolbar, .teacher-filter-toolbar, button, input, .master-controls, .dept-pill-group, .teacher-filter-status, .badge-fixed').forEach(el => el.remove());
 
   clone.querySelectorAll('.scroll, .master-table-scroll').forEach(el => {
     el.style.overflow = 'visible';

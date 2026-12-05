@@ -1,54 +1,138 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>KUET CSE Routine Maker</title>
+  <title>RoutineMaker — KUET CSE</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Source+Serif+4:opsz,wght@8..60,600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/style.css?v=3.9.0">
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Outfit:wght@700;800;900&family=Source+Serif+4:opsz,wght@8..60,600&display=swap"
+    rel="stylesheet">
+  <link rel="stylesheet" href="/static/style.css?v=4.1.7">
 </head>
-<body>
+
+<body class="welcome-active">
+  <!-- ===================================================================== -->
+  <!-- Welcome Landing Interface -->
+  <!-- ===================================================================== -->
+  <section id="welcome-page" class="welcome-page" aria-label="RoutineMaker Welcome Screen">
+    <div class="welcome-backdrop" aria-hidden="true">
+      <div class="welcome-glow welcome-glow-1"></div>
+      <div class="welcome-glow welcome-glow-2"></div>
+      <div class="welcome-grid-pattern"></div>
+    </div>
+
+    <div class="welcome-shell">
+      <div class="welcome-hero">
+        <h1 class="welcome-title">RoutineMaker</h1>
+        <button type="button" id="btn-welcome-start" class="welcome-start-btn" onclick="enterMainApp()">
+          <span>Start</span>
+          <svg class="welcome-start-arrow" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M4.5 10h11m0 0-4.25-4.25M15.5 10l-4.25 4.25" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </button>
+      </div>
+
+      <footer id="welcome-about" class="welcome-about" aria-label="About RoutineMaker">
+        <div class="welcome-about-header">
+          <span class="welcome-about-line"></span>
+          <h2 class="welcome-about-heading">About Us</h2>
+          <span class="welcome-about-line"></span>
+        </div>
+
+        <div class="welcome-about-grid">
+          <div class="welcome-person-card welcome-supervisor-card">
+            <div class="welcome-role-badge supervisor">Supervisor</div>
+            <div class="welcome-person-name">Waliul Islam Sumon</div>
+            <div class="welcome-person-affil">Lecturer, KUET</div>
+            <a href="https://mail.google.com/mail/?view=cm&fs=1&to=waliul@cse.kuet.ac.bd" target="_blank"
+              rel="noopener noreferrer" class="welcome-person-email" title="Compose email in Gmail">
+              <svg class="welcome-mail-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="2" y="4" width="20" height="16" rx="2.5"></rect>
+                <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path>
+              </svg>
+              <span>waliul@cse.kuet.ac.bd</span>
+            </a>
+          </div>
+
+          <div class="welcome-person-card">
+            <div class="welcome-role-badge developer">Developer</div>
+            <div class="welcome-person-name">Md. Safiul Islam</div>
+            <div class="welcome-person-affil">KUET</div>
+            <a href="https://mail.google.com/mail/?view=cm&fs=1&to=mdsafiulislam391@gmail.com" target="_blank"
+              rel="noopener noreferrer" class="welcome-person-email" title="Compose email in Gmail">
+              <svg class="welcome-mail-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="2" y="4" width="20" height="16" rx="2.5"></rect>
+                <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path>
+              </svg>
+              <span>mdsafiulislam391@gmail.com</span>
+            </a>
+          </div>
+
+          <div class="welcome-person-card">
+            <div class="welcome-role-badge developer">Developer</div>
+            <div class="welcome-person-name">Md. Mesbaul Islam</div>
+            <div class="welcome-person-affil">KUET</div>
+            <a href="https://mail.google.com/mail/?view=cm&fs=1&to=mesbaulislam778@gmail.com" target="_blank"
+              rel="noopener noreferrer" class="welcome-person-email" title="Compose email in Gmail">
+              <svg class="welcome-mail-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="2" y="4" width="20" height="16" rx="2.5"></rect>
+                <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path>
+              </svg>
+              <span>mesbaulislam778@gmail.com</span>
+            </a>
+          </div>
+        </div>
+      </footer>
+    </div>
+  </section>
+
   <!-- Navigation Header -->
   <header class="app-header">
     <div class="header-inner">
       <div class="brand" onclick="switchTab('home')" style="cursor: pointer;" title="Return to Home Overview">
         <div class="brand-icon">RM</div>
         <div>
-          <h1>Department Routine Maker</h1>
-          <p>KUET Computer Science &amp; Engineering</p>
+          <h1>Routine Maker</h1>
+
         </div>
       </div>
       <nav class="nav-tabs" role="tablist">
         <button id="nav-home" class="nav-tab active" data-tab="home" role="tab">
-          <span>🏠</span> Home
+          <span class="nav-tab-label">Home</span>
         </button>
         <button id="nav-teachers" class="nav-tab" data-tab="teachers" role="tab">
-          <span>👨‍🏫</span> Teachers
+          <span class="nav-tab-label">Teachers</span>
         </button>
         <button id="nav-courses" class="nav-tab" data-tab="courses" role="tab">
-          <span>📚</span> Courses
+          <span class="nav-tab-label">Courses</span>
         </button>
         <button id="nav-rooms" class="nav-tab" data-tab="rooms" role="tab">
-          <span>🏫</span> Rooms &amp; Labs
+          <span class="nav-tab-label">Rooms &amp; Labs</span>
         </button>
         <button id="nav-assignments" class="nav-tab" data-tab="assignments" role="tab">
-          <span>📋</span> Assignments
+          <span class="nav-tab-label">Assignments</span>
         </button>
         <button id="nav-master" class="nav-tab" data-tab="master" role="tab">
-          <span>📊</span> Master Routine
+          <span class="nav-tab-label">Master Routine</span>
         </button>
         <button id="nav-timeslots" class="nav-tab" data-tab="timeslots" role="tab">
-          <span>⏰</span> Time Slots
+          <span class="nav-tab-label">Time Slots</span>
         </button>
         <button id="nav-generate" class="nav-tab" data-tab="generate" role="tab">
-          <span>⚡</span> Generate
+          <span class="nav-tab-label">Generate</span>
         </button>
       </nav>
       <div class="header-actions" style="display: flex; align-items: center; gap: 0.5rem;">
-        <button type="button" class="btn btn-outline btn-sm btn-header-hub" onclick="openBulkImportModal('all')" title="Open Department Bulk Data Import & Export Hub">
-          <span>📦</span> Bulk I/O
+        <button type="button" class="btn btn-outline btn-sm btn-header-hub" onclick="openBulkImportModal('all')"
+          title="Open Department Bulk Data Import & Export Hub">
+          <span class="header-hub-label">Bulk I/O</span>
         </button>
       </div>
     </div>
@@ -59,27 +143,24 @@
     <!-- 0. Home / Welcome & Fresh User Guide Tab -->
     <!-- ===================================================================== -->
     <section id="tab-home" class="tab-content active" role="tabpanel">
-      
+
       <!-- Hero Banner -->
       <div class="home-hero">
         <div class="home-hero-main">
-          <div class="home-hero-badge">
-            <span>🎓</span> Automated Academic Timetabling &bull; Powered by Google OR-Tools CP-SAT
-          </div>
+
           <h2 class="home-hero-title">
-            Build Conflict-Free Departmental Routines in Minutes
+            Smart Routine Scheduler
           </h2>
-          <p class="home-hero-subtitle">
-            <strong>Department Routine Maker</strong> is an intelligent university timetabling platform built for scheduling undergraduate theory lectures and laboratory sessions across all 8 terms (<code>1-1</code> through <code>4-2</code>), Sections <code>A</code>/<code>B</code>, and Lab Groups <code>G1</code>/<code>G2</code>. Configure faculty availability, room facilities, and department time slots—then let the exact optimization engine generate a verified, clash-free Master Routine automatically.
-          </p>
+
           <div class="home-hero-actions">
-            <button type="button" class="btn btn-primary btn-lg" onclick="switchTab('generate')">
+            <button type="button" class="btn btn-primary btn-lg btn-hero-primary" onclick="switchTab('generate')">
               <span>⚡</span> Generate Routine
             </button>
-            <button type="button" class="btn btn-outline btn-lg" onclick="openBulkImportModal('all')">
+            <button type="button" class="btn btn-outline btn-lg btn-hero-secondary"
+              onclick="openBulkImportModal('all')">
               <span>📦</span> Bulk Import / Export (Excel &amp; CSV)
             </button>
-            <button type="button" class="btn btn-outline btn-lg" onclick="switchTab('master')">
+            <button type="button" class="btn btn-outline btn-lg btn-hero-secondary" onclick="switchTab('master')">
               <span>📊</span> View Master Routine
             </button>
           </div>
@@ -87,7 +168,8 @@
 
         <div class="home-hero-status-card">
           <div class="home-status-header">
-            <span>📡</span> Live System Snapshot
+            <span class="home-status-badge-icon">📡</span>
+            <span class="home-status-header-title">Live System Snapshot</span>
           </div>
           <div class="home-status-row">
             <span class="home-status-label">Active Running Terms (ON)</span>
@@ -97,22 +179,23 @@
           </div>
           <div class="home-status-row">
             <span class="home-status-label">Department Daily Schedule</span>
-            <div class="home-status-val" id="home-schedule-window">08:00 AM – 05:00 PM</div>
+            <div class="home-status-val home-status-val-schedule" id="home-schedule-window">08:00 AM – 05:00 PM</div>
             <div class="home-status-sub" id="home-schedule-meta">9 periods/day &bull; 50 min/class &bull; Sun–Thu</div>
           </div>
-          <div class="home-status-row" style="border-bottom: none; padding-bottom: 0; margin-bottom: 0;">
+          <div class="home-status-row home-status-row-last">
             <span class="home-status-label">Optimization Engine</span>
-            <div class="home-status-val" style="color: #065F46; display: flex; align-items: center; gap: 0.35rem;">
-              <span class="status-dot-green"></span> CP-SAT Exact Solver Ready
+            <div class="home-status-val home-status-val-engine">
+              <span class="status-dot-green"></span>
+              <span class="home-engine-title">CP-SAT Solver</span>
             </div>
-            <div class="home-status-sub">Pre-solve mathematical proof &amp; zero-trust verifier active</div>
+
           </div>
         </div>
       </div>
 
       <!-- Live Department Metrics Strip -->
       <div class="home-stats-grid">
-        <div class="home-stat-card" onclick="switchTab('teachers')" role="button" tabindex="0">
+        <div class="home-stat-card stat-card-teachers" onclick="switchTab('teachers')" role="button" tabindex="0">
           <div class="home-stat-icon stat-icon-blue">👨‍🏫</div>
           <div class="home-stat-body">
             <div class="home-stat-label">Faculty &amp; Service Teachers</div>
@@ -122,7 +205,7 @@
           <div class="home-stat-arrow">→</div>
         </div>
 
-        <div class="home-stat-card" onclick="switchTab('courses')" role="button" tabindex="0">
+        <div class="home-stat-card stat-card-courses" onclick="switchTab('courses')" role="button" tabindex="0">
           <div class="home-stat-icon stat-icon-indigo">📚</div>
           <div class="home-stat-body">
             <div class="home-stat-label">Curriculum Courses</div>
@@ -132,7 +215,7 @@
           <div class="home-stat-arrow">→</div>
         </div>
 
-        <div class="home-stat-card" onclick="switchTab('rooms')" role="button" tabindex="0">
+        <div class="home-stat-card stat-card-rooms" onclick="switchTab('rooms')" role="button" tabindex="0">
           <div class="home-stat-icon stat-icon-emerald">🏫</div>
           <div class="home-stat-body">
             <div class="home-stat-label">Classrooms &amp; Labs</div>
@@ -142,7 +225,7 @@
           <div class="home-stat-arrow">→</div>
         </div>
 
-        <div class="home-stat-card" onclick="switchTab('timeslots')" role="button" tabindex="0">
+        <div class="home-stat-card stat-card-slots" onclick="switchTab('timeslots')" role="button" tabindex="0">
           <div class="home-stat-icon stat-icon-amber">⏰</div>
           <div class="home-stat-body">
             <div class="home-stat-label">Department Time Grid</div>
@@ -153,12 +236,12 @@
         </div>
       </div>
 
-      <!-- Step-by-Step Fresh User Guide -->
+      <!-- Step-by-Step Quick Setup Guide -->
       <div class="home-section">
         <div class="home-section-header">
           <div>
-            <h3>🧭 How to Use Department Routine Maker — Fresh User Guide</h3>
-            <p>Follow these 5 straightforward steps to configure your department and generate a verified routine from scratch or update an existing schedule.</p>
+            <h3><span class="emoji-keep">🧭</span> <span>Quick Setup Guide</span></h3>
+            <p>Follow 5 simple steps to prepare data and build your routine.</p>
           </div>
         </div>
 
@@ -169,12 +252,13 @@
               <span class="step-badge">Step 1</span>
               <span class="step-emoji">⏰</span>
             </div>
-            <h4>Customize Department Time Slots</h4>
+            <h4>Set Time Slots</h4>
             <p>
-              Review or customize your department's daily schedule: start time, class duration (default 50 min), classes per day, breaks (tea/lunch), lab block length, and working days. Default timings are pre-loaded so you can skip straight ahead if they already match.
+              Adjust daily timings, breaks, and working days—or keep defaults.
             </p>
             <div class="step-card-actions">
-              <button type="button" class="step-link-btn" onclick="switchTab('timeslots')">Configure Time Slots →</button>
+              <button type="button" class="step-link-btn" onclick="switchTab('timeslots')">Configure Time Slots
+                →</button>
             </div>
           </div>
 
@@ -184,13 +268,14 @@
               <span class="step-badge">Step 2</span>
               <span class="step-emoji">📦</span>
             </div>
-            <h4>Add Teachers, Courses &amp; Rooms</h4>
+            <h4>Import or Add Data</h4>
             <p>
-              Add faculty, courses, and rooms manually one-by-one from their tabs—or save time with the <strong>Bulk Import / Export Hub</strong>. Download pre-formatted Excel (<code>.xlsx</code>) or CSV (<code>.csv</code>) templates, fill them in Excel/Sheets, and upload everything at once.
+              Add teachers, courses, and rooms manually or upload Excel/CSV.
             </p>
             <div class="step-card-actions">
               <button type="button" class="step-link-btn" onclick="openBulkImportModal('all')">Open Bulk Hub →</button>
-              <button type="button" class="step-link-btn secondary" onclick="switchTab('teachers')">Manual Entry →</button>
+              <button type="button" class="step-link-btn secondary" onclick="switchTab('teachers')">Manual Entry
+                →</button>
             </div>
           </div>
 
@@ -200,12 +285,13 @@
               <span class="step-badge">Step 3</span>
               <span class="step-emoji">📋</span>
             </div>
-            <h4>Activate Terms &amp; Assign Teachers</h4>
+            <h4>Assign Teachers</h4>
             <p>
-              Open <strong>Assignments</strong> to toggle which batches (<code>1-1</code> through <code>4-2</code>) are currently running (<strong>ON</strong> vs <strong>OFF</strong>). Assign primary and co-teachers (<code>Teacher 1</code> &amp; <code>Teacher 2</code>) for each course. Optional electives automatically activate when teachers are assigned.
+              Turn running terms ON and assign <code>Teacher 1</code> &amp; <code>Teacher 2</code>.
             </p>
             <div class="step-card-actions">
-              <button type="button" class="step-link-btn" onclick="switchTab('assignments')">Manage Assignments →</button>
+              <button type="button" class="step-link-btn" onclick="switchTab('assignments')">Manage Assignments
+                →</button>
             </div>
           </div>
 
@@ -215,13 +301,14 @@
               <span class="step-badge">Step 4</span>
               <span class="step-emoji">🎯</span>
             </div>
-            <h4>Set Availability &amp; Fixed Slots <span class="step-optional-tag">Optional</span></h4>
+            <h4>Slot &amp; Room Rules <span class="step-optional-tag">Optional</span></h4>
             <p>
-              Need slot flexibility? Click <strong>Slots</strong> next to any teacher to block unavailable days/periods or mark them <em>On Leave</em>. On the <strong>Courses</strong> tab, pin fixed time slots for non-departmental courses (Chemistry, Physics, Math, EEE, ECE).
+              Block teacher off-slots, pin fixed slots, or set custom section rooms.
             </p>
             <div class="step-card-actions">
               <button type="button" class="step-link-btn" onclick="switchTab('teachers')">Teacher Slots →</button>
-              <button type="button" class="step-link-btn secondary" onclick="switchTab('courses')">Course Fixed Slots →</button>
+              <button type="button" class="step-link-btn secondary" onclick="switchTab('courses')">Course Fixed Slots
+                →</button>
             </div>
           </div>
 
@@ -231,24 +318,26 @@
               <span class="step-badge step-badge-primary">Step 5</span>
               <span class="step-emoji">⚡</span>
             </div>
-            <h4>Generate, Verify &amp; Export Routine</h4>
+            <h4>Generate Routine</h4>
             <p>
-              Head to <strong>Generate</strong> to run the CP-SAT solver. Choose <strong>Fresh Generation</strong> for a complete schedule or <strong>Freeze Mode</strong> to add a new term without disturbing running routines. Inspect Teachers, Labs &amp; Rooms, and Batch grids in <strong>Master Routine</strong>.
+              Run the solver from scratch or in Freeze Mode, then export.
             </p>
             <div class="step-card-actions">
-              <button type="button" class="step-link-btn primary" onclick="switchTab('generate')">Go to Generator →</button>
-              <button type="button" class="step-link-btn secondary" onclick="switchTab('master')">View Master Routine →</button>
+              <button type="button" class="step-link-btn primary" onclick="switchTab('generate')">Go to Generator
+                →</button>
+              <button type="button" class="step-link-btn secondary" onclick="switchTab('master')">View Master Routine
+                →</button>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- Core Capabilities & Built-In Guarantees -->
+      <!-- Core Capabilities -->
       <div class="home-section">
         <div class="home-section-header">
           <div>
-            <h3>🛡️ Built-In Scheduling Intelligence &amp; Guarantees</h3>
-            <p>Every generated timetable is mathematically validated before solving and independently audited afterward against institutional academic rules.</p>
+            <h3><span class="emoji-keep">🛡️</span> <span>Core Capabilities</span></h3>
+
           </div>
         </div>
 
@@ -256,95 +345,79 @@
           <div class="home-feature-card">
             <div class="feature-icon">✅</div>
             <div>
-              <h4>Zero Clashes Guaranteed</h4>
-              <p>Hard constraints strictly prevent teacher double-booking, room overlaps, and student cohort conflicts across all Sections (<code>A</code>/<code>B</code>) and Lab Groups (<code>G1</code>/<code>G2</code>).</p>
+              <h4>Zero Clashes</h4>
+              <p>Prevents teacher, room, and cohort overlaps across sections and lab groups.</p>
             </div>
           </div>
 
           <div class="home-feature-card">
             <div class="feature-icon">⚖️</div>
             <div>
-              <h4>Per-Teacher Consecutive Class Flag &amp; Load Protection</h4>
-              <p>Toggle the <strong>No Consecutive Classes</strong> flag per teacher (strict H10: blocks consecutive same &amp; diff courses, disables S10) while flexible faculty prioritize same-course back-to-back sections (S10).</p>
+              <h4>Consecutive &amp; Load Control</h4>
+              <p>Enforces no-consecutive teacher flags and daily theory/lab limits.</p>
             </div>
           </div>
 
           <div class="home-feature-card">
             <div class="feature-icon">🧪</div>
             <div>
-              <h4>Smart Room &amp; Lab Allocation</h4>
-              <p>Automatically matches Theory Homerooms, Software Labs, Hardware Labs (<code>107</code>/<code>108</code>), Seminar Room (<code>501</code>), Non-Dept Labs, and roomless Project/Thesis courses (<code>CSE 3200</code>/<code>4000</code>).</p>
+              <h4>Flexible Room Assignment</h4>
+              <p>Assigns custom shared/per-section rooms or dynamically selects free rooms and labs.</p>
             </div>
           </div>
 
           <div class="home-feature-card">
             <div class="feature-icon">❄️</div>
             <div>
-              <h4>Incremental Freeze Mode</h4>
-              <p>Already have published routines for running terms? Lock those batches in Freeze Mode so newly activated terms are scheduled around them with zero disruption.</p>
+              <h4>Freeze Mode</h4>
+              <p>Locks published terms while scheduling newly active batches around them.</p>
             </div>
           </div>
 
           <div class="home-feature-card">
             <div class="feature-icon">📊</div>
             <div>
-              <h4>Multi-Perspective Master Views</h4>
-              <p>Inspect the generated routine from three synchronized angles—<strong>Teachers Master Routine</strong>, <strong>Labs &amp; Rooms Master Routine</strong>, and <strong>Batches &amp; Sections</strong>—plus printable HTML &amp; CSV exports.</p>
+              <h4>Multi-View Routines</h4>
+              <p>View Teachers, Rooms, and Section grids—plus HTML, PDF, and CSV exports.</p>
             </div>
           </div>
 
           <div class="home-feature-card">
             <div class="feature-icon">📥</div>
             <div>
-              <h4>Flexible Bulk Excel / CSV I/O</h4>
-              <p>Export live teachers, courses, and rooms anytime, or edit a single 3-sheet <strong>Master Excel Workbook</strong> and upload to synchronize your whole department instantly.</p>
+              <h4>Bulk Excel &amp; CSV</h4>
+              <p>Import or export your catalog using templates or the Master Workbook.</p>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- Fresh User Quick Reference & Glossary -->
-      <div class="home-tips-grid">
-        <div class="home-tip-card">
-          <div class="home-tip-header">
-            <span>💡</span> Quick Tips for First-Time Users
-          </div>
-          <ul class="home-tip-list">
-            <li>
-              <strong>Pre-loaded Sample Data Ready:</strong> The application comes pre-populated with a realistic department catalog (teachers, courses, rooms, and default time grid) so you can click <strong>Master Routine</strong> or <strong>Generate</strong> right away to explore how it works.
-            </li>
-            <li>
-              <strong>Use Excel/CSV for Fast Setup:</strong> If you are onboarding a fresh department or new semester, open <strong>📦 Bulk I/O</strong> in the header, download the <strong>Master Excel Template</strong>, fill in the <code>Rooms</code>, <code>Teachers</code>, and <code>Courses</code> sheets, and upload it in one step.
-            </li>
-            <li>
-              <strong>Diagnosing Impossible Rules:</strong> If your manual slot restrictions or teacher workloads are mathematically impossible to satisfy simultaneously, the pre-solve validator and ablation engine will pinpoint the exact conflicting teacher, course, or rule.
-            </li>
-          </ul>
-        </div>
 
-        <div class="home-tip-card">
-          <div class="home-tip-header">
-            <span>📖</span> Key Concepts at a Glance
+      <div class="home-tip-card">
+        <div class="home-tip-header">
+          <span class="emoji-keep">📖</span> <span>Key Terms</span>
+        </div>
+        <div class="home-glossary">
+          <div class="glossary-item">
+            <span class="glossary-term">Term ON / OFF</span>
+            <span class="glossary-desc">Only <strong>ON</strong> terms are scheduled; <strong>OFF</strong> terms stay
+              saved safely.</span>
           </div>
-          <div class="home-glossary">
-            <div class="glossary-item">
-              <span class="glossary-term">Term ON / OFF</span>
-              <span class="glossary-desc">Only batches marked <strong>ON</strong> are included in routine generation. Inactive terms stay safely stored in the database for future semesters.</span>
-            </div>
-            <div class="glossary-item">
-              <span class="glossary-term">Course Credits</span>
-              <span class="glossary-desc"><code>3.0 cr</code> = 3 weekly theory periods; <code>1.5 cr</code> = 1 weekly 3-period lab block; <code>0.75 cr</code> = bi-weekly alternating lab paired with another 0.75 cr lab.</span>
-            </div>
-            <div class="glossary-item">
-              <span class="glossary-term">Short Codes</span>
-              <span class="glossary-desc">Unique 2–4 letter faculty abbreviations (e.g. <code>SS</code>, <code>KSA</code>, <code>IH</code>) displayed on timetables and used to map teachers during Excel/CSV imports.</span>
-            </div>
-            <div class="glossary-item">
-              <span class="glossary-term">Freeze Mode</span>
-              <span class="glossary-desc">Pins previously saved slots for selected running batches so the solver schedules newly added batches around existing commitments without moving them.</span>
-            </div>
+          <div class="glossary-item">
+            <span class="glossary-term">Course Credits</span>
+            <span class="glossary-desc"><code>3.0</code> = 3 theory/wk; <code>1.5</code> = 1 lab/wk;
+              <code>0.75</code> = bi-weekly alternating lab.</span>
+          </div>
+          <div class="glossary-item">
+            <span class="glossary-term">Short Codes</span>
+            <span class="glossary-desc">Unique 2–4 letter teacher abbreviations used in routines and imports.</span>
+          </div>
+          <div class="glossary-item">
+            <span class="glossary-term">Freeze Mode</span>
+            <span class="glossary-desc">Keeps selected scheduled batches locked while adding new terms.</span>
           </div>
         </div>
+      </div>
       </div>
 
     </section>
@@ -380,11 +453,13 @@
           </select>
         </div>
         <div class="toolbar-actions" style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
-          <button type="button" class="btn btn-outline btn-sm" onclick="openBulkImportModal('teachers')" title="Import teachers from Excel (.xlsx) or CSV (.csv)">
+          <button type="button" class="btn btn-outline btn-sm" onclick="openBulkImportModal('teachers')"
+            title="Import teachers from Excel (.xlsx) or CSV (.csv)">
             <span>📥</span> Import Teachers
           </button>
           <div class="dropdown">
-            <button type="button" class="btn btn-outline btn-sm dropdown-toggle" onclick="toggleDropdown('teacher-export-menu')">
+            <button type="button" class="btn btn-outline btn-sm dropdown-toggle"
+              onclick="toggleDropdown('teacher-export-menu')">
               <span>📤</span> Export ▾
             </button>
             <div id="teacher-export-menu" class="dropdown-menu">
@@ -395,7 +470,8 @@
               <a href="/api/templates/teachers?format=csv" download><span>📥</span> Sample Template (.csv)</a>
             </div>
           </div>
-          <button type="button" id="btn-manage-departments" class="btn btn-outline btn-sm" onclick="openDepartmentsModal()" title="Add or remove academic departments">
+          <button type="button" id="btn-manage-departments" class="btn btn-outline btn-sm"
+            onclick="openDepartmentsModal()" title="Add or remove academic departments">
             <span>🏛️</span> Departments
           </button>
           <button id="btn-add-teacher" class="btn btn-primary">
@@ -453,11 +529,13 @@
           </select>
         </div>
         <div class="toolbar-actions" style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
-          <button type="button" class="btn btn-outline btn-sm" onclick="openBulkImportModal('courses')" title="Import courses across all terms from Excel (.xlsx) or CSV (.csv)">
+          <button type="button" class="btn btn-outline btn-sm" onclick="openBulkImportModal('courses')"
+            title="Import courses across all terms from Excel (.xlsx) or CSV (.csv)">
             <span>📥</span> Import Courses
           </button>
           <div class="dropdown">
-            <button type="button" class="btn btn-outline btn-sm dropdown-toggle" onclick="toggleDropdown('course-export-menu')">
+            <button type="button" class="btn btn-outline btn-sm dropdown-toggle"
+              onclick="toggleDropdown('course-export-menu')">
               <span>📤</span> Export ▾
             </button>
             <div id="course-export-menu" class="dropdown-menu">
@@ -485,7 +563,8 @@
     <section id="tab-rooms" class="tab-content" role="tabpanel">
       <div class="toolbar">
         <div class="toolbar-filters">
-          <input type="text" id="room-search-input" placeholder="🔍 Search room code or name..." oninput="filterRooms()" />
+          <input type="text" id="room-search-input" placeholder="🔍 Search room code or name..."
+            oninput="filterRooms()" />
           <select id="room-category-filter" onchange="filterRooms()">
             <option value="">All Categories</option>
             <option value="Theory Classrooms">Theory Classrooms</option>
@@ -508,11 +587,13 @@
           </select>
         </div>
         <div class="toolbar-actions" style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
-          <button type="button" class="btn btn-outline btn-sm" onclick="openBulkImportModal('rooms')" title="Import classrooms & labs from Excel (.xlsx) or CSV (.csv)">
+          <button type="button" class="btn btn-outline btn-sm" onclick="openBulkImportModal('rooms')"
+            title="Import classrooms & labs from Excel (.xlsx) or CSV (.csv)">
             <span>📥</span> Import Rooms
           </button>
           <div class="dropdown">
-            <button type="button" class="btn btn-outline btn-sm dropdown-toggle" onclick="toggleDropdown('room-export-menu')">
+            <button type="button" class="btn btn-outline btn-sm dropdown-toggle"
+              onclick="toggleDropdown('room-export-menu')">
               <span>📤</span> Export ▾
             </button>
             <div id="room-export-menu" class="dropdown-menu">
@@ -565,13 +646,16 @@
           <select id="assign-course-select" style="min-width: 260px;">
             <option value="">All Courses in Selected Term</option>
           </select>
-          <input type="text" id="assign-search-input" placeholder="🔍 Quick filter course..." style="min-width: 170px;" />
-          <label style="display: flex; align-items: center; gap: 0.4rem; font-weight: 600; cursor: pointer; user-select: none;">
+          <input type="text" id="assign-search-input" placeholder="🔍 Quick filter course..."
+            style="min-width: 170px;" />
+          <label
+            style="display: flex; align-items: center; gap: 0.4rem; font-weight: 600; cursor: pointer; user-select: none;">
             <input type="checkbox" id="chk-show-on-leave" />
             Show on-leave teachers
           </label>
         </div>
-        <div id="assign-save-status" style="font-size: 0.85rem; color: var(--success-text); font-weight: 600; display: none;">
+        <div id="assign-save-status"
+          style="font-size: 0.85rem; color: var(--success-text); font-weight: 600; display: none;">
           ✓ Changes saved automatically
         </div>
       </div>
@@ -587,16 +671,18 @@
     <section id="tab-master" class="tab-content" role="tabpanel">
       <div class="toolbar">
         <div class="toolbar-filters">
-          <span style="font-weight: 800; color: var(--text-main); font-size: 1.05rem; display: flex; align-items: center; gap: 0.5rem;">
-            <span>📋</span> Master Routine Timetable
+          <span class="master-toolbar-title">
+            <span class="emoji-keep">📋</span> <span>Master Routine Timetable</span>
           </span>
-          <span style="font-size: 0.85rem; color: var(--text-dim); margin-left: 0.5rem;">Combined master schedule of all teachers, labs, and student batches</span>
+          <span style="font-size: 0.85rem; color: var(--text-dim); margin-left: 0.5rem;">Combined master schedule of all
+            teachers, labs, and student batches</span>
         </div>
         <div style="display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap;">
           <a id="btn-master-download-csv" href="/api/routine/download/csv" class="btn btn-outline btn-sm" download>
             📥 Download CSV
           </a>
-          <button id="btn-master-download-pdf" type="button" class="btn btn-outline btn-sm" onclick="downloadMasterFromMain()">
+          <button id="btn-master-download-pdf" type="button" class="btn btn-outline btn-sm"
+            onclick="downloadMasterFromMain()">
             📥 Download PDF
           </button>
           <a id="btn-master-open-html" href="/out/routine.html" target="_blank" class="btn btn-primary btn-sm">
@@ -626,7 +712,8 @@
             </div>
             <h2 class="time-grid-banner-title">Department Class Time Slots &amp; Schedule</h2>
             <p id="active-schedule-summary" class="time-grid-banner-sub">
-              Active Schedule: <strong>08:00 AM – 05:00 PM</strong> • 9 classes/day (50m each) • 2 break(s) • 5 working days (Sun–Thu)
+              Active Schedule: <strong>08:00 AM – 05:00 PM</strong> • 9 classes/day (50m each) • 2 break(s) • 5 working
+              days (Sun–Thu)
             </p>
           </div>
         </div>
@@ -634,7 +721,8 @@
           <button type="button" class="btn btn-primary time-grid-btn-save" onclick="handleSaveTimeGrid()">
             <span>💾</span> Save Department Time Slots
           </button>
-          <button type="button" class="btn btn-outline time-grid-btn-reset" onclick="handleResetTimeGrid()" title="Reset timetable slots and parameters back to default institutional schedule">
+          <button type="button" class="btn btn-outline time-grid-btn-reset" onclick="handleResetTimeGrid()"
+            title="Reset timetable slots and parameters back to default institutional schedule">
             <span>↺</span> Reset to Default
           </button>
         </div>
@@ -650,7 +738,8 @@
                 <span class="time-grid-card-icon">⚙️</span>
                 <div>
                   <h4>Class &amp; Day Timing Parameters</h4>
-                  <p>Configure class duration, number of classes per day, and daily start time for the entire department.</p>
+                  <p>Configure class duration, number of classes per day, and daily start time for the entire
+                    department.</p>
                 </div>
               </div>
             </div>
@@ -662,7 +751,8 @@
                     <span class="field-icon">⏰</span> Day Start Time <span class="req-star">*</span>
                   </label>
                   <div class="input-with-icon">
-                    <input type="time" id="cfg-day-start" value="08:00" class="time-grid-input" oninput="onTimeGridInputChange()" />
+                    <input type="time" id="cfg-day-start" value="08:00" class="time-grid-input"
+                      oninput="onTimeGridInputChange()" />
                   </div>
                   <div class="field-hint">Morning start time of 1st period (default: 08:00 AM)</div>
                 </div>
@@ -673,7 +763,8 @@
                     <span class="field-icon">⏱️</span> Class Duration <span class="req-star">*</span>
                   </label>
                   <div class="input-with-unit">
-                    <input type="number" id="cfg-period-duration" min="20" max="120" step="5" value="50" class="time-grid-input" oninput="onTimeGridInputChange()" />
+                    <input type="number" id="cfg-period-duration" min="20" max="120" step="5" value="50"
+                      class="time-grid-input" oninput="onTimeGridInputChange()" />
                     <span class="input-unit">min</span>
                   </div>
                   <div class="field-hint">Duration of single lecture period (default: 50 min)</div>
@@ -685,7 +776,8 @@
                     <span class="field-icon">🔢</span> Class Number per Day <span class="req-star">*</span>
                   </label>
                   <div class="input-with-unit">
-                    <input type="number" id="cfg-periods-per-day" min="4" max="14" value="9" class="time-grid-input" oninput="onPeriodsPerDayChange()" />
+                    <input type="number" id="cfg-periods-per-day" min="4" max="14" value="9" class="time-grid-input"
+                      oninput="onPeriodsPerDayChange()" />
                     <span class="input-unit">periods</span>
                   </div>
                   <div class="field-hint">Academic class periods per day (default: 9, P1–P9)</div>
@@ -697,7 +789,8 @@
                     <span class="field-icon">🔬</span> Lab Session Length <span class="req-star">*</span>
                   </label>
                   <div class="input-with-unit">
-                    <input type="number" id="cfg-lab-periods" min="1" max="6" value="3" class="time-grid-input" oninput="onTimeGridInputChange()" />
+                    <input type="number" id="cfg-lab-periods" min="1" max="6" value="3" class="time-grid-input"
+                      oninput="onTimeGridInputChange()" />
                     <span class="input-unit">periods</span>
                   </div>
                   <div class="field-hint">Periods per sessional lab session (default: 3 = 150m)</div>
@@ -710,13 +803,20 @@
                   <span class="field-icon">🗓️</span> Institutional Working Days <span class="req-star">*</span>
                 </label>
                 <div class="working-days-pills" id="working-days-container">
-                  <label class="day-pill selected"><input type="checkbox" value="Sunday" checked onchange="onTimeGridInputChange()"><span class="day-check">✓</span> Sunday</label>
-                  <label class="day-pill selected"><input type="checkbox" value="Monday" checked onchange="onTimeGridInputChange()"><span class="day-check">✓</span> Monday</label>
-                  <label class="day-pill selected"><input type="checkbox" value="Tuesday" checked onchange="onTimeGridInputChange()"><span class="day-check">✓</span> Tuesday</label>
-                  <label class="day-pill selected"><input type="checkbox" value="Wednesday" checked onchange="onTimeGridInputChange()"><span class="day-check">✓</span> Wednesday</label>
-                  <label class="day-pill selected"><input type="checkbox" value="Thursday" checked onchange="onTimeGridInputChange()"><span class="day-check">✓</span> Thursday</label>
-                  <label class="day-pill"><input type="checkbox" value="Friday" onchange="onTimeGridInputChange()"><span class="day-check">✓</span> Friday</label>
-                  <label class="day-pill"><input type="checkbox" value="Saturday" onchange="onTimeGridInputChange()"><span class="day-check">✓</span> Saturday</label>
+                  <label class="day-pill selected"><input type="checkbox" value="Sunday" checked
+                      onchange="onTimeGridInputChange()"><span class="day-check">✓</span> Sunday</label>
+                  <label class="day-pill selected"><input type="checkbox" value="Monday" checked
+                      onchange="onTimeGridInputChange()"><span class="day-check">✓</span> Monday</label>
+                  <label class="day-pill selected"><input type="checkbox" value="Tuesday" checked
+                      onchange="onTimeGridInputChange()"><span class="day-check">✓</span> Tuesday</label>
+                  <label class="day-pill selected"><input type="checkbox" value="Wednesday" checked
+                      onchange="onTimeGridInputChange()"><span class="day-check">✓</span> Wednesday</label>
+                  <label class="day-pill selected"><input type="checkbox" value="Thursday" checked
+                      onchange="onTimeGridInputChange()"><span class="day-check">✓</span> Thursday</label>
+                  <label class="day-pill"><input type="checkbox" value="Friday" onchange="onTimeGridInputChange()"><span
+                      class="day-check">✓</span> Friday</label>
+                  <label class="day-pill"><input type="checkbox" value="Saturday"
+                      onchange="onTimeGridInputChange()"><span class="day-check">✓</span> Saturday</label>
                 </div>
                 <div class="field-hint">Select the days when academic lectures and lab sessions occur.</div>
               </div>
@@ -725,12 +825,14 @@
 
           <!-- Breaks Between Classes Card -->
           <div class="time-grid-card" style="margin-top: 1.25rem;">
-            <div class="time-grid-card-head" style="display: flex; justify-content: space-between; align-items: center;">
+            <div class="time-grid-card-head"
+              style="display: flex; justify-content: space-between; align-items: center;">
               <div class="time-grid-card-title-group">
                 <span class="time-grid-card-icon">☕</span>
                 <div>
                   <h4>Breaks Between Classes (Academic Block Cutters)</h4>
-                  <p>Breaks partition the day into contiguous blocks. Labs fit inside unbroken blocks and cannot cross breaks.</p>
+                  <p>Breaks partition the day into contiguous blocks. Labs fit inside unbroken blocks and cannot cross
+                    breaks.</p>
                 </div>
               </div>
               <button type="button" class="btn btn-outline btn-sm time-grid-btn-add-break" onclick="addNewBreakRow()">
@@ -740,7 +842,8 @@
             <div class="time-grid-card-body">
               <div class="time-grid-info-callout">
                 <span class="callout-icon">ℹ️</span>
-                <span>Each break divides consecutive periods into independent contiguous teaching blocks. 3-period lab sessions automatically align inside these unbroken blocks.</span>
+                <span>Each break divides consecutive periods into independent contiguous teaching blocks. 3-period lab
+                  sessions automatically align inside these unbroken blocks.</span>
               </div>
               <div id="breaks-list-container" class="breaks-list-container">
                 <!-- Populated dynamically with break rows -->
@@ -826,22 +929,22 @@
     <section id="tab-generate" class="tab-content" role="tabpanel">
       <div class="generate-panel">
         <div class="generate-icon">⚡</div>
-        <h2>Generate Department Routine</h2>
-        <p>Solves class schedules across batches using Google OR-Tools CP-SAT, respecting room capacities, teacher workloads, and availability.</p>
+        <h2>Generate Routine</h2>
+        <p>Build verified, clash-free schedules for active terms using room, teacher load, and slot rules.</p>
 
         <!-- Generation Mode Selector -->
         <div class="mode-selector-card">
-          <label class="mode-selector-title">Generation Strategy:</label>
+          <label class="mode-selector-title">Strategy:</label>
           <div class="mode-options-grid">
             <label class="mode-option-label selected" id="mode-incremental-label">
               <input type="radio" name="gen-mode" value="incremental" checked onchange="onGenModeChange('incremental')">
               <div class="mode-option-content">
                 <div class="mode-option-head">
                   <span class="mode-option-icon">🔒</span>
-                  <span class="mode-option-name">Incremental / Freeze Mode (Recommended)</span>
+                  <span class="mode-option-name">Freeze Mode (Recommended)</span>
                 </div>
                 <div class="mode-option-desc">
-                  Keep running routines of selected terms completely unchanged, and schedule only new/unlocked terms into remaining slots and rooms.
+                  Keep selected terms locked; schedule unchecked terms around them.
                 </div>
               </div>
             </label>
@@ -851,10 +954,10 @@
               <div class="mode-option-content">
                 <div class="mode-option-head">
                   <span class="mode-option-icon">🔄</span>
-                  <span class="mode-option-name">Full Generation Mode</span>
+                  <span class="mode-option-name">Full Rebuild</span>
                 </div>
                 <div class="mode-option-desc">
-                  Re-shuffle and rebuild timetable from scratch across all currently running terms simultaneously.
+                  Rebuild schedules from scratch across all active terms.
                 </div>
               </div>
             </label>
@@ -865,27 +968,29 @@
         <div id="freeze-batches-card" class="freeze-batches-card">
           <div class="freeze-header">
             <div class="freeze-title-group">
-              <h3>Terms to Keep Unchanged (Freeze Placement)</h3>
-              <p>Checked terms will stay 100% frozen in their current slots & rooms. Unchecked terms will be scheduled fresh without modifying frozen terms.</p>
+              <h3>Terms to Keep Locked</h3>
+              <p>Checked terms stay fixed; unchecked terms are scheduled fresh.</p>
             </div>
             <div class="freeze-quick-actions">
-              <button type="button" class="btn btn-sm btn-outline" onclick="freezeAllScheduledBatches()">🔒 Freeze All Scheduled</button>
-              <button type="button" class="btn btn-sm btn-outline" onclick="unfreezeAllBatches()">🔓 Unfreeze All</button>
+              <button type="button" class="btn btn-sm btn-outline" onclick="freezeAllScheduledBatches()">🔒 Lock
+                All</button>
+              <button type="button" class="btn btn-sm btn-outline" onclick="unfreezeAllBatches()">🔓 Unlock All</button>
             </div>
           </div>
           <div id="freeze-batches-list" class="freeze-batches-grid">
             <!-- Populated dynamically by app.js -->
-            <div style="color: var(--text-muted); font-size: 0.85rem; padding: 1rem;">Loading active running terms...</div>
+            <div style="color: var(--text-muted); font-size: 0.85rem; padding: 1rem;">Loading active terms...
+            </div>
           </div>
         </div>
 
         <div class="generate-options" style="margin-top: 1.5rem;">
-          <label for="solve-seconds" style="font-weight: 600;">Time budget:</label>
+          <label for="solve-seconds" style="font-weight: 600;">Time limit:</label>
           <select id="solve-seconds" style="width: auto;">
-            <option value="60">Fast solve (60s)</option>
-            <option value="120">Standard solve (120s)</option>
-            <option value="180" selected>Balanced solve (180s)</option>
-            <option value="300">Deep search (300s)</option>
+            <option value="60">Fast (60s)</option>
+            <option value="120">Standard (120s)</option>
+            <option value="180" selected>Balanced (180s)</option>
+            <option value="300">Deep (300s)</option>
           </select>
         </div>
 
@@ -900,30 +1005,33 @@
         <div class="results-card">
           <div class="result-status-bar">
             <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
-              <span id="result-status-badge" class="badge" style="font-size: 0.9rem; padding: 0.35rem 0.75rem;">OPTIMAL</span>
-              <span id="result-mode-badge" class="badge" style="font-size: 0.85rem; background: #F1F5F9; color: #334155; border: 1px solid #CBD5E1;"></span>
-              <span id="result-timestamp" style="font-size: 0.8rem; color: var(--text-muted); margin-left: 0.5rem;"></span>
+              <span id="result-status-badge" class="badge"
+                style="font-size: 0.9rem; padding: 0.35rem 0.75rem;">OPTIMAL</span>
+              <span id="result-mode-badge" class="badge"
+                style="font-size: 0.85rem; background: #F1F5F9; color: #334155; border: 1px solid #CBD5E1;"></span>
+              <span id="result-timestamp"
+                style="font-size: 0.8rem; color: var(--text-muted); margin-left: 0.5rem;"></span>
             </div>
             <div class="result-stats-group">
-              <div class="stat-pill">
+              <div class="stat-pill stat-pill-penalty">
                 <span class="stat-label">Penalty Score</span>
                 <span class="stat-val" id="result-penalty">0</span>
               </div>
-              <div class="stat-pill">
+              <div class="stat-pill stat-pill-time">
                 <span class="stat-label">Solve Time</span>
                 <span class="stat-val" id="result-time">0.0s</span>
               </div>
-              <div class="stat-pill">
+              <div class="stat-pill stat-pill-faults">
                 <span class="stat-label">Hard Faults</span>
                 <span class="stat-val" id="result-faults-count">0</span>
               </div>
-              <div class="stat-pill" style="border-left: 3px solid #10B981;">
+              <div class="stat-pill stat-pill-consec">
                 <span class="stat-label">Same-Course Back-to-Back</span>
-                <span class="stat-val" id="result-consec-count" style="color: #047857;">0</span>
+                <span class="stat-val" id="result-consec-count">0</span>
               </div>
-              <div class="stat-pill" style="border-left: 3px solid #3B82F6;">
+              <div class="stat-pill stat-pill-labs">
                 <span class="stat-label">Teacher Daily Max Load</span>
-                <span class="stat-val" id="result-max-labs-day" style="color: #1D4ED8;">—</span>
+                <span class="stat-val" id="result-max-labs-day">—</span>
               </div>
             </div>
             <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
@@ -987,7 +1095,8 @@
             <div class="label-row-action">
               <label for="teacher-dept">Department *</label>
               <div style="display: flex; gap: 0.25rem; align-items: center;">
-                <button type="button" class="btn-link-inline" id="btn-quick-add-dept-toggle" onclick="toggleQuickAddDept()">+ Add Dept</button>
+                <button type="button" class="btn-link-inline" id="btn-quick-add-dept-toggle"
+                  onclick="toggleQuickAddDept()">+ Add Dept</button>
                 <span style="color: #CBD5E1; font-size: 0.75rem;">|</span>
                 <button type="button" class="btn-link-inline" onclick="openDepartmentsModal()">Manage / Remove</button>
               </div>
@@ -1004,10 +1113,14 @@
               <option value="PHY">PHY — Physics</option>
             </select>
             <div id="quick-add-dept-box" class="quick-add-dept-box" style="display: none;">
-              <div style="font-size: 0.75rem; font-weight: 700; color: #334155; margin-bottom: 0.4rem;">Quick Add New Department:</div>
+              <div style="font-size: 0.75rem; font-weight: 700; color: #334155; margin-bottom: 0.4rem;">Quick Add New
+                Department:</div>
               <div class="quick-add-dept-grid">
-                <input type="text" id="quick-dept-code" placeholder="Code (e.g. BME)" maxlength="15" style="text-transform: uppercase;" onkeydown="if (event.key === 'Enter') { event.preventDefault(); handleQuickAddDepartment(); }" />
-                <input type="text" id="quick-dept-name" placeholder="Full Name (optional)" onkeydown="if (event.key === 'Enter') { event.preventDefault(); handleQuickAddDepartment(); }" />
+                <input type="text" id="quick-dept-code" placeholder="Code (e.g. BME)" maxlength="15"
+                  style="text-transform: uppercase;"
+                  onkeydown="if (event.key === 'Enter') { event.preventDefault(); handleQuickAddDepartment(); }" />
+                <input type="text" id="quick-dept-name" placeholder="Full Name (optional)"
+                  onkeydown="if (event.key === 'Enter') { event.preventDefault(); handleQuickAddDepartment(); }" />
                 <button type="button" class="btn btn-primary btn-sm" onclick="handleQuickAddDepartment()">Add</button>
               </div>
             </div>
@@ -1032,8 +1145,10 @@
                   🚫 No Consecutive Classes (Turn Flag ON)
                 </div>
                 <div style="font-size: 0.77rem; color: #475569; margin-top: 0.2rem; line-height: 1.4;">
-                  <b>Flag ON:</b> Strictly prohibits ANY back-to-back classes (both same course and different courses; S10 disabled).<br/>
-                  <b>Flag OFF (Default):</b> Allowed consecutive same &amp; different courses; solver prioritizes same-course back-to-back via S10.
+                  <b>Flag ON:</b> Strictly prohibits ANY back-to-back classes (both same course and different courses;
+                  S10 disabled).<br />
+                  <b>Flag OFF (Default):</b> Allowed consecutive same &amp; different courses; solver prioritizes
+                  same-course back-to-back via S10.
                 </div>
               </div>
             </label>
@@ -1066,14 +1181,20 @@
           </div>
           <div class="dept-add-grid">
             <div>
-              <label for="dept-new-code" style="font-size: 0.75rem; font-weight: 600; color: #475569; display: block; margin-bottom: 0.2rem;">Short Code *</label>
-              <input type="text" id="dept-new-code" required placeholder="e.g. BME" maxlength="15" style="text-transform: uppercase;" />
+              <label for="dept-new-code"
+                style="font-size: 0.75rem; font-weight: 600; color: #475569; display: block; margin-bottom: 0.2rem;">Short
+                Code *</label>
+              <input type="text" id="dept-new-code" required placeholder="e.g. BME" maxlength="15"
+                style="text-transform: uppercase;" />
             </div>
             <div>
-              <label for="dept-new-name" style="font-size: 0.75rem; font-weight: 600; color: #475569; display: block; margin-bottom: 0.2rem;">Department Name</label>
+              <label for="dept-new-name"
+                style="font-size: 0.75rem; font-weight: 600; color: #475569; display: block; margin-bottom: 0.2rem;">Department
+                Name</label>
               <input type="text" id="dept-new-name" placeholder="e.g. Biomedical Engineering" />
             </div>
-            <button type="submit" class="btn btn-primary btn-sm" id="btn-submit-new-dept" style="height: 38px; white-space: nowrap;">
+            <button type="submit" class="btn btn-primary btn-sm" id="btn-submit-new-dept"
+              style="height: 38px; white-space: nowrap;">
               + Add Department
             </button>
           </div>
@@ -1140,7 +1261,8 @@
               <option value="B">Section B Only</option>
             </select>
             <div class="form-hint" id="course-target-sections-hint">
-              Restrict an optional/elective course to a specific section (e.g. Section A Only or Section B Only). Core courses normally run in all sections.
+              Restrict an optional/elective course to a specific section (e.g. Section A Only or Section B Only). Core
+              courses normally run in all sections.
             </div>
           </div>
           <div class="form-group">
@@ -1154,7 +1276,8 @@
             <label for="course-room-kind">Required Room Kind *</label>
             <select id="course-room-kind" required onchange="updateRoomKindHint()">
               <optgroup label="Theory Classrooms (Theory Class)">
-                <option value="theory">Theory Classrooms (Section Homeroom: CSE Room 101, 102, 105, 306, 401, 402, 501, 502)</option>
+                <option value="theory">Theory Classrooms (Section Homeroom: CSE Room 101, 102, 105, 306, 401, 402, 501,
+                  502)</option>
                 <option value="seminar_501">CSE Room 501 (Technical Writing &amp; Seminar)</option>
               </optgroup>
               <optgroup label="Departmental Labs — Software Lab">
@@ -1173,46 +1296,77 @@
                 <option value="mecha_lab">Mecha Lab (MECHA-LAB)</option>
               </optgroup>
               <optgroup label="Project &amp; Thesis (No Physical Room Needed)">
-                <option value="no_room">No Physical Room Needed (Individual Faculty Supervision — CSE 3200 / CSE 4000)</option>
+                <option value="no_room">No Physical Room Needed (Individual Faculty Supervision — CSE 3200 / CSE 4000)
+                </option>
               </optgroup>
             </select>
-            <div id="course-room-hint" class="form-hint" style="margin-top: 5px; font-size: 0.8rem; line-height: 1.4;"></div>
+            <div id="course-room-hint" class="form-hint" style="margin-top: 5px; font-size: 0.8rem; line-height: 1.4;">
+            </div>
           </div>
-          <div class="form-group" id="group-course-room-selection" style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: var(--radius); padding: 0.85rem; margin-top: -0.25rem;">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; flex-wrap: wrap; gap: 0.5rem;">
+          <div class="form-group" id="group-course-room-selection"
+            style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: var(--radius); padding: 0.85rem; margin-top: -0.25rem;">
+            <div
+              style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; flex-wrap: wrap; gap: 0.5rem;">
               <div>
-                <label style="font-weight: 600; font-size: 0.84rem; color: #1E293B; margin: 0; display: block;">Room Assignment Preference</label>
-                <span style="font-size: 0.74rem; color: #64748B;">Choose category default or assign specific room(s)</span>
+                <label style="font-weight: 600; font-size: 0.84rem; color: #1E293B; margin: 0; display: block;">Room
+                  Assignment Preference</label>
+                <span style="font-size: 0.74rem; color: #64748B;">Choose category default or assign specific
+                  room(s)</span>
               </div>
-              <div class="room-mode-toggle" style="display: inline-flex; background: #E2E8F0; padding: 3px; border-radius: 8px; gap: 3px; flex-wrap: wrap;">
-                <button type="button" id="btn-room-mode-default" class="room-mode-btn active" onclick="setCourseRoomMode('default')" style="border: none !important; outline: none; background: #FFFFFF; color: #1E40AF; font-size: 0.76rem; font-weight: 700; padding: 0.36rem 0.7rem; border-radius: 6px; cursor: pointer; box-shadow: 0 1px 3px rgba(0,0,0,0.12); transition: all 0.15s ease;">🏢 Auto (Category)</button>
-                <button type="button" id="btn-room-mode-custom" class="room-mode-btn" onclick="setCourseRoomMode('custom')" style="border: none !important; outline: none; background: transparent; color: #475569; font-size: 0.76rem; font-weight: 700; padding: 0.36rem 0.7rem; border-radius: 6px; cursor: pointer; transition: all 0.15s ease;">🎯 Specific Room(s)</button>
-                <button type="button" id="btn-room-mode-persec" class="room-mode-btn" onclick="setCourseRoomMode('per_section')" style="border: none !important; outline: none; background: transparent; color: #475569; font-size: 0.76rem; font-weight: 700; padding: 0.36rem 0.7rem; border-radius: 6px; cursor: pointer; transition: all 0.15s ease;">🔀 Per-Section Room(s)</button>
+              <div class="room-mode-toggle"
+                style="display: inline-flex; background: #E2E8F0; padding: 3px; border-radius: 8px; gap: 3px; flex-wrap: wrap;">
+                <button type="button" id="btn-room-mode-default" class="room-mode-btn active"
+                  onclick="setCourseRoomMode('default')"
+                  style="border: none !important; outline: none; background: #FFFFFF; color: #1E40AF; font-size: 0.76rem; font-weight: 700; padding: 0.36rem 0.7rem; border-radius: 6px; cursor: pointer; box-shadow: 0 1px 3px rgba(0,0,0,0.12); transition: all 0.15s ease;">🏢
+                  Auto (Category)</button>
+                <button type="button" id="btn-room-mode-custom" class="room-mode-btn"
+                  onclick="setCourseRoomMode('custom')"
+                  style="border: none !important; outline: none; background: transparent; color: #475569; font-size: 0.76rem; font-weight: 700; padding: 0.36rem 0.7rem; border-radius: 6px; cursor: pointer; transition: all 0.15s ease;">🎯
+                  Specific Room(s)</button>
+                <button type="button" id="btn-room-mode-persec" class="room-mode-btn"
+                  onclick="setCourseRoomMode('per_section')"
+                  style="border: none !important; outline: none; background: transparent; color: #475569; font-size: 0.76rem; font-weight: 700; padding: 0.36rem 0.7rem; border-radius: 6px; cursor: pointer; transition: all 0.15s ease;">🔀
+                  Per-Section Room(s)</button>
               </div>
             </div>
 
-            <div id="room-mode-default-desc" style="font-size: 0.78rem; color: #475569; line-height: 1.45; background: #FFFFFF; padding: 0.5rem 0.65rem; border-radius: 6px; border: 1px dashed #CBD5E1;">
-              Auto (No specific room locked): The scheduler picks feasible category classrooms (gently preferring section homerooms when available) or departmental labs automatically. Choose <b>Specific Room(s)</b> to share the same room across both sections (e.g. CSE Room 105), or <b>Per-Section Room(s)</b> to pick same/different rooms per section.
+            <div id="room-mode-default-desc"
+              style="font-size: 0.78rem; color: #475569; line-height: 1.45; background: #FFFFFF; padding: 0.5rem 0.65rem; border-radius: 6px; border: 1px dashed #CBD5E1;">
+              Auto (No specific room locked): The scheduler picks feasible category classrooms (gently preferring
+              section homerooms when available) or departmental labs automatically. Choose <b>Specific Room(s)</b> to
+              share the same room across both sections (e.g. CSE Room 105), or <b>Per-Section Room(s)</b> to pick
+              same/different rooms per section.
             </div>
 
             <div id="room-mode-custom-container" style="display: none; margin-top: 0.5rem;">
-              <div id="course-persec-room-tabs" style="display: none; margin-bottom: 0.5rem; gap: 0.4rem; flex-wrap: wrap; align-items: center;">
+              <div id="course-persec-room-tabs"
+                style="display: none; margin-bottom: 0.5rem; gap: 0.4rem; flex-wrap: wrap; align-items: center;">
                 <!-- Populated dynamically when Per-Section mode is active -->
               </div>
-              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.45rem; flex-wrap: wrap; gap: 0.35rem;">
-                <span id="course-specific-rooms-heading" style="font-size: 0.78rem; font-weight: 600; color: #334155;">Available Category Rooms:</span>
+              <div
+                style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.45rem; flex-wrap: wrap; gap: 0.35rem;">
+                <span id="course-specific-rooms-heading"
+                  style="font-size: 0.78rem; font-weight: 600; color: #334155;">Available Category Rooms:</span>
                 <div style="display: flex; gap: 0.35rem;">
-                  <button type="button" class="btn btn-sm btn-outline" style="font-size: 0.72rem; padding: 0.15rem 0.5rem;" onclick="selectAllCourseRooms(true)">✓ Select All</button>
-                  <button type="button" class="btn btn-sm btn-outline" style="font-size: 0.72rem; padding: 0.15rem 0.5rem;" onclick="selectAllCourseRooms(false)">✕ Clear All</button>
-                  <button type="button" id="btn-toggle-all-rooms" class="btn btn-sm btn-outline" style="font-size: 0.72rem; padding: 0.15rem 0.5rem;" onclick="toggleShowAllDepartmentRooms()">🌐 Show All Rooms</button>
+                  <button type="button" class="btn btn-sm btn-outline"
+                    style="font-size: 0.72rem; padding: 0.15rem 0.5rem;" onclick="selectAllCourseRooms(true)">✓ Select
+                    All</button>
+                  <button type="button" class="btn btn-sm btn-outline"
+                    style="font-size: 0.72rem; padding: 0.15rem 0.5rem;" onclick="selectAllCourseRooms(false)">✕ Clear
+                    All</button>
+                  <button type="button" id="btn-toggle-all-rooms" class="btn btn-sm btn-outline"
+                    style="font-size: 0.72rem; padding: 0.15rem 0.5rem;" onclick="toggleShowAllDepartmentRooms()">🌐
+                    Show All Rooms</button>
                 </div>
               </div>
 
-              <div id="course-specific-rooms-grid" class="rooms-checkbox-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(135px, 1fr)); gap: 0.45rem; max-height: 180px; overflow-y: auto; padding: 0.5rem; background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 6px;">
+              <div id="course-specific-rooms-grid" class="rooms-checkbox-grid"
+                style="display: grid; grid-template-columns: repeat(auto-fill, minmax(135px, 1fr)); gap: 0.45rem; max-height: 180px; overflow-y: auto; padding: 0.5rem; background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 6px;">
                 <!-- Populated dynamically via JS -->
               </div>
 
-              <div id="course-rooms-selection-summary" style="margin-top: 0.5rem; font-size: 0.78rem; color: #1D4ED8; font-weight: 600; display: flex; align-items: center; gap: 0.35rem;">
+              <div id="course-rooms-selection-summary"
+                style="margin-top: 0.5rem; font-size: 0.78rem; color: #1D4ED8; font-weight: 600; display: flex; align-items: center; gap: 0.35rem;">
                 <!-- Live summary text -->
               </div>
             </div>
@@ -1236,25 +1390,29 @@
             <select id="course-paired-id">
               <option value="">-- None (Standalone alternating) --</option>
             </select>
-            <div class="form-hint">Both paired 0.75 cr courses share the same 3-period weekly block; groups alternate between them each week.</div>
+            <div class="form-hint">Both paired 0.75 cr courses share the same 3-period weekly block; groups alternate
+              between them each week.</div>
           </div>
-          <div id="course-modal-off-notice" style="display: none; padding: 0.65rem 0.85rem; background: #FEF3C7; border: 1px solid #FDE68A; border-radius: var(--radius); color: #92400E; font-size: 0.82rem; margin-top: 0.5rem; font-weight: 500;">
-            ⚪ This course belongs to an inactive term (Status: <b>OFF</b>). Teacher assignment is disabled until this term's status is toggled to <b>ON</b>.
+          <div id="course-modal-off-notice"
+            style="display: none; padding: 0.65rem 0.85rem; background: #FEF3C7; border: 1px solid #FDE68A; border-radius: var(--radius); color: #92400E; font-size: 0.82rem; margin-top: 0.5rem; font-weight: 500;">
+            ⚪ This course belongs to an inactive term (Status: <b>OFF</b>). Teacher assignment is disabled until this
+            term's status is toggled to <b>ON</b>.
           </div>
-          <div id="course-teachers-container" style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-top: 0.5rem; background: #F8FAFC; padding: 0.75rem; border-radius: var(--radius); border: 1px solid #E2E8F0;">
+          <div id="course-teachers-container"
+            style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-top: 0.5rem; background: #F8FAFC; padding: 0.75rem; border-radius: var(--radius); border: 1px solid #E2E8F0;">
             <div class="form-group" style="margin-bottom: 0;">
               <label for="course-teacher1" style="font-size: 0.85rem;">Teacher 1 *</label>
               <select id="course-teacher1">
                 <option value="">-- Select Teacher 1 --</option>
               </select>
-              <div class="form-hint" style="font-size: 0.75rem;">1st personal theory class / lab co-teacher</div>
+              <div class="form-hint" style="font-size: 0.75rem;">1st personal theory class / lab instructor</div>
             </div>
             <div class="form-group" style="margin-bottom: 0;">
-              <label for="course-teacher2" style="font-size: 0.85rem;">Teacher 2 (Co-Teacher)</label>
+              <label for="course-teacher2" style="font-size: 0.85rem;">Teacher 2</label>
               <select id="course-teacher2">
                 <option value="">-- Select Teacher 2 --</option>
               </select>
-              <div class="form-hint" style="font-size: 0.75rem;">2nd personal theory class / lab co-teacher</div>
+              <div class="form-hint" style="font-size: 0.75rem;">2nd personal theory class / lab instructor</div>
             </div>
             <div style="grid-column: 1 / -1; font-size: 0.75rem; color: var(--navy); font-weight: 500;">
               ℹ️ Same teachers assigned to both Section A & Section B. Theory: T1 personal + T2 personal + T1/T2 shared.
@@ -1322,7 +1480,8 @@
           <div class="form-group">
             <label for="room-capacity">Seating Capacity *</label>
             <input type="number" id="room-capacity" min="1" max="500" value="70" required />
-            <div class="form-hint">Maximum students accommodated (typical: 70 for theory classrooms, 35 for laboratory rooms).</div>
+            <div class="form-hint">Maximum students accommodated (typical: 70 for theory classrooms, 35 for laboratory
+              rooms).</div>
           </div>
         </div>
         <div class="modal-footer">
@@ -1356,7 +1515,8 @@
               <div class="avail-teacher-meta">
                 <span class="badge" id="modal-avail-dept-badge">CSE</span>
                 <span style="font-weight: 700; color: var(--navy);" id="modal-avail-shortcode">MMA</span>
-                <span style="color: var(--text-muted); font-family: monospace; font-size: 0.75rem;" id="modal-avail-id">mma_hashem</span>
+                <span style="color: var(--text-muted); font-family: monospace; font-size: 0.75rem;"
+                  id="modal-avail-id">mma_hashem</span>
               </div>
             </div>
           </div>
@@ -1397,11 +1557,15 @@
 
         <!-- Interactive Weekly Grid -->
         <div class="avail-section">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; flex-wrap: wrap; gap: 0.5rem;">
-            <div class="avail-section-title" style="margin-bottom: 0;">📅 Weekly Time Slots Grid (Click any slot to toggle Available / Unavailable):</div>
+          <div
+            style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; flex-wrap: wrap; gap: 0.5rem;">
+            <div class="avail-section-title" style="margin-bottom: 0;">📅 Weekly Time Slots Grid (Click any slot to
+              toggle Available / Unavailable):</div>
             <div style="font-size: 0.75rem; color: var(--text-muted); display: flex; gap: 0.8rem; align-items: center;">
-              <span style="display: inline-flex; align-items: center; gap: 0.3rem;"><span class="legend-swatch swatch-free"></span> Available</span>
-              <span style="display: inline-flex; align-items: center; gap: 0.3rem;"><span class="legend-swatch swatch-blocked"></span> Blocked (Off)</span>
+              <span style="display: inline-flex; align-items: center; gap: 0.3rem;"><span
+                  class="legend-swatch swatch-free"></span> Available</span>
+              <span style="display: inline-flex; align-items: center; gap: 0.3rem;"><span
+                  class="legend-swatch swatch-blocked"></span> Blocked (Off)</span>
             </div>
           </div>
           <div class="avail-grid-scroll">
@@ -1417,7 +1581,8 @@
         </div>
 
         <!-- Rule Builder / Custom Weekly Rule -->
-        <div class="avail-section" style="background: #F8FAFC; padding: 0.85rem; border-radius: var(--radius); border: 1px solid #E2E8F0;">
+        <div class="avail-section"
+          style="background: #F8FAFC; padding: 0.85rem; border-radius: var(--radius); border: 1px solid #E2E8F0;">
           <div class="avail-section-title">➕ Add Slot Restriction Rule:</div>
           <div style="display: grid; grid-template-columns: 1fr 1.6fr auto; gap: 0.6rem; align-items: flex-end;">
             <div class="form-group" style="margin-bottom: 0;">
@@ -1449,7 +1614,8 @@
                 <option value="P9">Period 9 (16:10 – 17:00)</option>
               </select>
             </div>
-            <button type="button" class="btn btn-primary" onclick="handleAddAvailabilityRule()" style="white-space: nowrap; height: 38px;">
+            <button type="button" class="btn btn-primary" onclick="handleAddAvailabilityRule()"
+              style="white-space: nowrap; height: 38px;">
               + Add Rule
             </button>
           </div>
@@ -1457,7 +1623,8 @@
 
         <!-- Current Rules List -->
         <div class="avail-section" style="margin-top: 1rem;">
-          <div class="avail-section-title">📋 Configured Unavailability Rules (<span id="modal-avail-rules-count">0</span>):</div>
+          <div class="avail-section-title">📋 Configured Unavailability Rules (<span
+              id="modal-avail-rules-count">0</span>):</div>
           <div id="modal-avail-rules-list" class="avail-rules-container">
             <!-- Populated dynamically with rule chips -->
           </div>
@@ -1496,14 +1663,16 @@
               <div class="avail-teacher-meta">
                 <span class="badge" id="modal-course-avail-kind-badge">Sessional (0.75 cr)</span>
                 <span style="font-weight: 700; color: var(--navy);" id="modal-course-avail-batch">1-2</span>
-                <span style="color: var(--text-muted); font-family: monospace; font-size: 0.75rem;" id="modal-course-avail-id">CHEM1208</span>
+                <span style="color: var(--text-muted); font-family: monospace; font-size: 0.75rem;"
+                  id="modal-course-avail-id">CHEM1208</span>
               </div>
             </div>
           </div>
           <div class="avail-stats-box" style="gap: 0.9rem; flex-wrap: wrap;">
             <div class="avail-stat-item">
               <span class="avail-stat-label">Offered In</span>
-              <select id="course-avail-target-sections" onchange="onCourseAvailTargetSectionsChange()" style="font-size: 0.82rem; padding: 0.25rem 0.5rem; height: auto;">
+              <select id="course-avail-target-sections" onchange="onCourseAvailTargetSectionsChange()"
+                style="font-size: 0.82rem; padding: 0.25rem 0.5rem; height: auto;">
                 <option value="">All Sections</option>
                 <option value="A">Section A Only</option>
                 <option value="B">Section B Only</option>
@@ -1511,7 +1680,8 @@
             </div>
             <div class="avail-stat-item">
               <span class="avail-stat-label" id="modal-course-avail-scope-label">Section Scope</span>
-              <select id="course-avail-section-select" onchange="onCourseAvailSectionChange()" style="font-size: 0.82rem; padding: 0.25rem 0.5rem; height: auto;">
+              <select id="course-avail-section-select" onchange="onCourseAvailSectionChange()"
+                style="font-size: 0.82rem; padding: 0.25rem 0.5rem; height: auto;">
                 <option value="ALL">All Sections (Default)</option>
                 <option value="A">Section A</option>
                 <option value="B">Section B</option>
@@ -1519,33 +1689,40 @@
             </div>
             <div class="avail-stat-item">
               <span class="avail-stat-label">Slot Status</span>
-              <span class="avail-stat-val" id="modal-course-avail-summary-badge" style="color: var(--navy);">Unrestricted</span>
+              <span class="avail-stat-val" id="modal-course-avail-summary-badge"
+                style="color: var(--navy);">Unrestricted</span>
             </div>
           </div>
         </div>
 
         <!-- Assigned Rooms Information Bar (from Edit Course interface) -->
-        <div style="background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: var(--radius); padding: 0.6rem 0.9rem; margin-bottom: 0.9rem; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem;">
+        <div
+          style="background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: var(--radius); padding: 0.6rem 0.9rem; margin-bottom: 0.9rem; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem;">
           <div style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.82rem;">
             <span style="font-weight: 700; color: #1E293B;">🏢 Assigned Course Room(s):</span>
             <span id="modal-course-avail-assigned-rooms" style="font-weight: 600; color: #0284C7;">Loading...</span>
           </div>
-          <span id="modal-course-avail-assigned-rooms-type" class="badge" style="background: #E2E8F0; color: #334155; font-size: 0.72rem;">Category Default</span>
+          <span id="modal-course-avail-assigned-rooms-type" class="badge"
+            style="background: #E2E8F0; color: #334155; font-size: 0.72rem;">Category Default</span>
         </div>
 
         <!-- Mode Toggle & Guidance -->
-        <div style="background: #EFF6FF; border: 1px solid #BFDBFE; border-radius: var(--radius); padding: 0.75rem 1rem; margin-bottom: 1rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
+        <div
+          style="background: #EFF6FF; border: 1px solid #BFDBFE; border-radius: var(--radius); padding: 0.75rem 1rem; margin-bottom: 1rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
           <div>
             <span style="font-weight: 700; color: #1E40AF; font-size: 0.88rem;">🎯 Constraint Mode:</span>
             <div style="font-size: 0.78rem; color: #1E3A8A; margin-top: 0.15rem;">
-              Choose <b>"Fixed / Allowed Slots"</b> to constrain RoutineMaker so it ONLY places classes in your selected slots.
+              Choose <b>"Fixed / Allowed Slots"</b> to constrain RoutineMaker so it ONLY places classes in your selected
+              slots.
             </div>
           </div>
           <div class="btn-group" style="display: flex; gap: 0.4rem;">
-            <button type="button" id="btn-mode-allowed" class="btn btn-sm btn-primary" onclick="setCourseAvailMode('allowed')">
+            <button type="button" id="btn-mode-allowed" class="btn btn-sm btn-primary"
+              onclick="setCourseAvailMode('allowed')">
               📌 Allowed (Fixed Slots)
             </button>
-            <button type="button" id="btn-mode-blocked" class="btn btn-sm btn-outline" onclick="setCourseAvailMode('blocked')">
+            <button type="button" id="btn-mode-blocked" class="btn btn-sm btn-outline"
+              onclick="setCourseAvailMode('blocked')">
               🚫 Blocked Slots
             </button>
           </div>
@@ -1570,7 +1747,8 @@
             <button type="button" class="btn-preset" onclick="applyCourseAvailabilityPreset('afternoon_only')">
               🌇 Afternoon Only <small>(Daily P7–P9)</small>
             </button>
-            <button type="button" class="btn-preset btn-preset-danger" onclick="applyCourseAvailabilityPreset('clear_all')">
+            <button type="button" class="btn-preset btn-preset-danger"
+              onclick="applyCourseAvailabilityPreset('clear_all')">
               🔄 Clear All (Unrestricted)
             </button>
           </div>
@@ -1578,12 +1756,17 @@
 
         <!-- Interactive Weekly Grid -->
         <div class="avail-section">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; flex-wrap: wrap; gap: 0.5rem;">
-            <div class="avail-section-title" style="margin-bottom: 0;">📅 Weekly Time Slots Grid (Click any slot to toggle):</div>
+          <div
+            style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; flex-wrap: wrap; gap: 0.5rem;">
+            <div class="avail-section-title" style="margin-bottom: 0;">📅 Weekly Time Slots Grid (Click any slot to
+              toggle):</div>
             <div style="font-size: 0.75rem; color: var(--text-muted); display: flex; gap: 0.8rem; align-items: center;">
-              <span style="display: inline-flex; align-items: center; gap: 0.3rem;"><span class="legend-swatch swatch-free"></span> Free / Any</span>
-              <span style="display: inline-flex; align-items: center; gap: 0.3rem;"><span class="legend-swatch swatch-allowed"></span> 📌 Fixed / Allowed</span>
-              <span style="display: inline-flex; align-items: center; gap: 0.3rem;"><span class="legend-swatch swatch-blocked"></span> 🚫 Blocked</span>
+              <span style="display: inline-flex; align-items: center; gap: 0.3rem;"><span
+                  class="legend-swatch swatch-free"></span> Free / Any</span>
+              <span style="display: inline-flex; align-items: center; gap: 0.3rem;"><span
+                  class="legend-swatch swatch-allowed"></span> 📌 Fixed / Allowed</span>
+              <span style="display: inline-flex; align-items: center; gap: 0.3rem;"><span
+                  class="legend-swatch swatch-blocked"></span> 🚫 Blocked</span>
             </div>
           </div>
           <div class="avail-grid-scroll">
@@ -1599,12 +1782,16 @@
         </div>
 
         <!-- Rule Builder / Custom Rule (Standard Decorated Card) -->
-        <div class="avail-section" style="background: #F8FAFC; padding: 1.1rem 1.25rem; border-radius: 10px; border: 1px solid #CBD5E1; box-shadow: 0 1px 3px rgba(0,0,0,0.04);">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.85rem; padding-bottom: 0.5rem; border-bottom: 1px solid #E2E8F0; flex-wrap: wrap; gap: 0.5rem;">
-            <div style="font-weight: 700; font-size: 0.9rem; color: #1E293B; display: flex; align-items: center; gap: 0.45rem;">
+        <div class="avail-section"
+          style="background: #F8FAFC; padding: 1.1rem 1.25rem; border-radius: 10px; border: 1px solid #CBD5E1; box-shadow: 0 1px 3px rgba(0,0,0,0.04);">
+          <div
+            style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.85rem; padding-bottom: 0.5rem; border-bottom: 1px solid #E2E8F0; flex-wrap: wrap; gap: 0.5rem;">
+            <div
+              style="font-weight: 700; font-size: 0.9rem; color: #1E293B; display: flex; align-items: center; gap: 0.45rem;">
               <span style="font-size: 1rem;">➕</span> Add Slot Assignment Rule:
             </div>
-            <span style="font-size: 0.76rem; color: #64748B;">Pin a section to a specific slot and room, or block unwanted slots</span>
+            <span style="font-size: 0.76rem; color: #64748B;">Pin a section to a specific slot and room, or block
+              unwanted slots</span>
           </div>
 
           <!-- Form Fields: 2 Clean Rows with ample breathing room -->
@@ -1612,8 +1799,11 @@
             <!-- Row 1: Day, Academic Slot, Section Scope -->
             <div style="display: grid; grid-template-columns: 1fr 1.6fr 1fr; gap: 0.85rem;">
               <div class="form-group" style="margin-bottom: 0;">
-                <label for="course-rule-select-day" style="font-size: 0.78rem; font-weight: 600; color: #334155; margin-bottom: 0.25rem; display: block;">Day *</label>
-                <select id="course-rule-select-day" style="width: 100%; height: 38px; font-size: 0.84rem; border-radius: 6px; border: 1px solid #CBD5E1; background: #FFF; padding: 0.35rem 0.65rem;">
+                <label for="course-rule-select-day"
+                  style="font-size: 0.78rem; font-weight: 600; color: #334155; margin-bottom: 0.25rem; display: block;">Day
+                  *</label>
+                <select id="course-rule-select-day"
+                  style="width: 100%; height: 38px; font-size: 0.84rem; border-radius: 6px; border: 1px solid #CBD5E1; background: #FFF; padding: 0.35rem 0.65rem;">
                   <option value="Sunday">Sunday</option>
                   <option value="Monday">Monday</option>
                   <option value="Tuesday">Tuesday</option>
@@ -1624,8 +1814,11 @@
               </div>
 
               <div class="form-group" style="margin-bottom: 0;">
-                <label for="course-rule-select-period" style="font-size: 0.78rem; font-weight: 600; color: #334155; margin-bottom: 0.25rem; display: block;">Period / Academic Slot *</label>
-                <select id="course-rule-select-period" style="width: 100%; height: 38px; font-size: 0.84rem; border-radius: 6px; border: 1px solid #CBD5E1; background: #FFF; padding: 0.35rem 0.65rem;">
+                <label for="course-rule-select-period"
+                  style="font-size: 0.78rem; font-weight: 600; color: #334155; margin-bottom: 0.25rem; display: block;">Period
+                  / Academic Slot *</label>
+                <select id="course-rule-select-period"
+                  style="width: 100%; height: 38px; font-size: 0.84rem; border-radius: 6px; border: 1px solid #CBD5E1; background: #FFF; padding: 0.35rem 0.65rem;">
                   <option value="P1,P2,P3">08:00 – 10:30 AM (Block 1: P1, P2, P3)</option>
                   <option value="P4,P5,P6">10:40 – 01:10 PM (Block 2: P4, P5, P6)</option>
                   <option value="P7,P8,P9">02:30 – 05:00 PM (Block 3: P7, P8, P9)</option>
@@ -1643,8 +1836,11 @@
               </div>
 
               <div class="form-group" style="margin-bottom: 0;">
-                <label for="course-rule-select-section" id="course-rule-select-section-label" style="font-size: 0.78rem; font-weight: 600; color: #334155; margin-bottom: 0.25rem; display: block;">Section Scope</label>
-                <select id="course-rule-select-section" style="width: 100%; height: 38px; font-size: 0.84rem; border-radius: 6px; border: 1px solid #CBD5E1; background: #FFF; padding: 0.35rem 0.65rem;">
+                <label for="course-rule-select-section" id="course-rule-select-section-label"
+                  style="font-size: 0.78rem; font-weight: 600; color: #334155; margin-bottom: 0.25rem; display: block;">Section
+                  Scope</label>
+                <select id="course-rule-select-section"
+                  style="width: 100%; height: 38px; font-size: 0.84rem; border-radius: 6px; border: 1px solid #CBD5E1; background: #FFF; padding: 0.35rem 0.65rem;">
                   <option value="ALL">All Sections (A & B)</option>
                   <option value="A">Section A</option>
                   <option value="B">Section B</option>
@@ -1655,21 +1851,28 @@
             <!-- Row 2: Rule Type, Target Room, Action Button -->
             <div style="display: grid; grid-template-columns: 1fr 1.6fr auto; gap: 0.85rem; align-items: flex-end;">
               <div class="form-group" style="margin-bottom: 0;">
-                <label for="course-rule-select-type" style="font-size: 0.78rem; font-weight: 600; color: #334155; margin-bottom: 0.25rem; display: block;">Rule Type *</label>
-                <select id="course-rule-select-type" style="width: 100%; height: 38px; font-size: 0.84rem; border-radius: 6px; border: 1px solid #CBD5E1; background: #FFF; padding: 0.35rem 0.65rem;">
+                <label for="course-rule-select-type"
+                  style="font-size: 0.78rem; font-weight: 600; color: #334155; margin-bottom: 0.25rem; display: block;">Rule
+                  Type *</label>
+                <select id="course-rule-select-type"
+                  style="width: 100%; height: 38px; font-size: 0.84rem; border-radius: 6px; border: 1px solid #CBD5E1; background: #FFF; padding: 0.35rem 0.65rem;">
                   <option value="allowed">📌 Allowed (Fixed Slot)</option>
                   <option value="blocked">🚫 Blocked Slot</option>
                 </select>
               </div>
 
               <div class="form-group" style="margin-bottom: 0;">
-                <label for="course-rule-select-room" style="font-size: 0.78rem; font-weight: 600; color: #334155; margin-bottom: 0.25rem; display: block;">Target Room (Optional)</label>
-                <select id="course-rule-select-room" style="width: 100%; height: 38px; font-size: 0.84rem; border-radius: 6px; border: 1px solid #CBD5E1; background: #FFF; padding: 0.35rem 0.65rem;">
+                <label for="course-rule-select-room"
+                  style="font-size: 0.78rem; font-weight: 600; color: #334155; margin-bottom: 0.25rem; display: block;">Target
+                  Room (Optional)</label>
+                <select id="course-rule-select-room"
+                  style="width: 100%; height: 38px; font-size: 0.84rem; border-radius: 6px; border: 1px solid #CBD5E1; background: #FFF; padding: 0.35rem 0.65rem;">
                   <option value="">-- Default / Any Feasible Room --</option>
                 </select>
               </div>
 
-              <button type="button" class="btn btn-primary" onclick="handleAddCourseAvailabilityRule()" style="white-space: nowrap; height: 38px; padding: 0 1.35rem; font-weight: 600; display: inline-flex; align-items: center; gap: 0.45rem; border-radius: 6px; box-shadow: 0 1px 2px rgba(26,86,219,0.2);">
+              <button type="button" class="btn btn-primary" onclick="handleAddCourseAvailabilityRule()"
+                style="white-space: nowrap; height: 38px; padding: 0 1.35rem; font-weight: 600; display: inline-flex; align-items: center; gap: 0.45rem; border-radius: 6px; box-shadow: 0 1px 2px rgba(26,86,219,0.2);">
                 <span>➕</span> Add Rule
               </button>
             </div>
@@ -1678,7 +1881,8 @@
 
         <!-- Current Rules List -->
         <div class="avail-section" style="margin-top: 1rem;">
-          <div class="avail-section-title">📋 Configured Course Slot Rules (<span id="modal-course-avail-rules-count">0</span>):</div>
+          <div class="avail-section-title">📋 Configured Course Slot Rules (<span
+              id="modal-course-avail-rules-count">0</span>):</div>
           <div id="modal-course-avail-rules-list" class="avail-rules-container">
             <!-- Populated dynamically with rule chips -->
           </div>
@@ -1698,14 +1902,16 @@
   <!-- Universal Bulk Import & Export Hub Modal -->
   <!-- ===================================================================== -->
   <div id="modal-bulk-import" class="modal-overlay">
-    <div class="modal-dialog modal-dialog-lg" style="max-width: 980px; max-height: 92vh; display: flex; flex-direction: column;">
+    <div class="modal-dialog modal-dialog-lg"
+      style="max-width: 980px; max-height: 92vh; display: flex; flex-direction: column;">
       <div class="modal-header">
         <div>
           <h3 style="display: flex; align-items: center; gap: 0.5rem; font-size: 1.25rem;">
-            <span>📦</span> Department Bulk Data Import &amp; Export Hub
+            <span class="emoji-keep">📦</span> <span>Department Bulk Data Import &amp; Export Hub</span>
           </h3>
           <div style="font-size: 0.83rem; color: var(--text-dim); margin-top: 0.25rem;">
-            Quickly import or export entire departments: Teachers, Courses (Terms 1-1 to 4-2), and Rooms via Excel (<code>.xlsx</code>) or CSV (<code>.csv</code>).
+            Quickly import or export entire departments: Teachers, Courses (Terms 1-1 to 4-2), and Rooms via Excel
+            (<code>.xlsx</code>) or CSV (<code>.csv</code>).
           </div>
         </div>
         <button class="modal-close" onclick="closeBulkImportModal()">&times;</button>
@@ -1728,7 +1934,7 @@
       </div>
 
       <div class="modal-body" style="padding: 1.25rem 1.5rem; overflow-y: auto; flex: 1;">
-        
+
         <!-- PANE 1: ALL-IN-ONE MASTER WORKBOOK -->
         <div id="bulk-pane-all" class="bulk-tab-pane active">
           <div class="bulk-guide-card">
@@ -1736,8 +1942,10 @@
               <span>🌟</span> Complete Department Master Workbook (.xlsx)
             </div>
             <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 0.75rem;">
-              The Master Workbook contains all three department datasets in a single Excel file with 3 structured sheets: 
-              <b><code>Rooms</code></b>, <b><code>Teachers</code></b>, and <b><code>Courses</code></b>. Importing this workbook validates and loads your full academic catalog in sequence with full relationship preservation.
+              The Master Workbook contains all three department datasets in a single Excel file with 3 structured
+              sheets:
+              <b><code>Rooms</code></b>, <b><code>Teachers</code></b>, and <b><code>Courses</code></b>. Importing this
+              workbook validates and loads your full academic catalog in sequence with full relationship preservation.
             </p>
             <div class="bulk-actions-row">
               <a href="/api/templates/all?format=xlsx" download class="btn btn-primary btn-sm">
@@ -1752,16 +1960,19 @@
           <!-- Dropzone -->
           <div class="bulk-upload-section">
             <div class="bulk-dropzone" id="dropzone-all" onclick="triggerFileInput('all')">
-              <input type="file" id="bulk-file-all" accept=".xlsx,.xls" style="display:none;" onchange="handleBulkFileChosen('all', this)" />
+              <input type="file" id="bulk-file-all" accept=".xlsx,.xls" style="display:none;"
+                onchange="handleBulkFileChosen('all', this)" />
               <div class="dropzone-icon">📁</div>
               <div class="dropzone-text">
                 <b>Click to browse</b> or drag &amp; drop Master Excel file (<code>.xlsx</code>)
               </div>
-              <div class="dropzone-sub">Uploads and synchronizes Rooms, Teachers, and Courses across all 8 terms simultaneously.</div>
+              <div class="dropzone-sub">Uploads and synchronizes Rooms, Teachers, and Courses across all 8 terms
+                simultaneously.</div>
               <div id="dropzone-file-name-all" class="dropzone-filename" style="display:none;"></div>
             </div>
             <div style="display: flex; justify-content: flex-end; margin-top: 0.75rem;">
-              <button type="button" class="btn btn-primary" id="btn-upload-all" onclick="handleBulkUpload('all')" disabled>
+              <button type="button" class="btn btn-primary" id="btn-upload-all" onclick="handleBulkUpload('all')"
+                disabled>
                 <span>⚡</span> Upload &amp; Import Master Workbook
               </button>
             </div>
@@ -1788,18 +1999,26 @@
                 <tbody>
                   <tr>
                     <td><b>Rooms</b></td>
-                    <td><code>room_code</code>, <code>name</code>, <code>category</code>, <code>kind</code>, <code>capacity</code></td>
+                    <td><code>room_code</code>, <code>name</code>, <code>category</code>, <code>kind</code>,
+                      <code>capacity</code>
+                    </td>
                     <td>Defines all theory lecture halls, software labs, hardware labs, and service labs.</td>
                   </tr>
                   <tr>
                     <td><b>Teachers</b></td>
-                    <td><code>full_name</code>, <code>short_code</code>, <code>department</code>, <code>status</code>, <code>max_periods_per_day</code>, <code>no_consecutive_classes</code></td>
+                    <td><code>full_name</code>, <code>short_code</code>, <code>department</code>, <code>status</code>,
+                      <code>max_periods_per_day</code>, <code>no_consecutive_classes</code>
+                    </td>
                     <td>Faculty roster with unique short codes, daily period caps, and strict No-Consecutive flags.</td>
                   </tr>
                   <tr>
                     <td><b>Courses</b></td>
-                    <td><code>code</code>, <code>title</code>, <code>batch</code>, <code>type</code>, <code>credit</code>, <code>room_kind</code>, <code>category</code>, <code>periods_per_week</code>, <code>teacher1_short</code>, <code>teacher2_short</code></td>
-                    <td>All academic courses across terms 1-1 to 4-2, with required room kinds and assigned teacher short codes.</td>
+                    <td><code>code</code>, <code>title</code>, <code>batch</code>, <code>type</code>,
+                      <code>credit</code>, <code>room_kind</code>, <code>category</code>, <code>periods_per_week</code>,
+                      <code>teacher1_short</code>, <code>teacher2_short</code>
+                    </td>
+                    <td>All academic courses across terms 1-1 to 4-2, with required room kinds and assigned teacher
+                      short codes.</td>
                   </tr>
                 </tbody>
               </table>
@@ -1814,7 +2033,8 @@
               <span>👨‍🏫</span> Faculty &amp; Service Teachers Bulk Management
             </div>
             <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 0.75rem;">
-              Import teacher rosters from CSV or Excel files. Teachers are matched and updated by their unique <b>Short Code</b> (e.g., <code>SS</code>, <code>KSA</code>, <code>DD</code>).
+              Import teacher rosters from CSV or Excel files. Teachers are matched and updated by their unique <b>Short
+                Code</b> (e.g., <code>SS</code>, <code>KSA</code>, <code>DD</code>).
             </p>
             <div class="bulk-actions-row">
               <a href="/api/templates/teachers?format=xlsx" download class="btn btn-outline btn-sm">
@@ -1835,7 +2055,8 @@
           <!-- Dropzone -->
           <div class="bulk-upload-section">
             <div class="bulk-dropzone" id="dropzone-teachers" onclick="triggerFileInput('teachers')">
-              <input type="file" id="bulk-file-teachers" accept=".xlsx,.xls,.csv" style="display:none;" onchange="handleBulkFileChosen('teachers', this)" />
+              <input type="file" id="bulk-file-teachers" accept=".xlsx,.xls,.csv" style="display:none;"
+                onchange="handleBulkFileChosen('teachers', this)" />
               <div class="dropzone-icon">👨‍🏫</div>
               <div class="dropzone-text">
                 <b>Click to browse</b> or drag &amp; drop Teachers file (<code>.xlsx</code> or <code>.csv</code>)
@@ -1844,7 +2065,8 @@
               <div id="dropzone-file-name-teachers" class="dropzone-filename" style="display:none;"></div>
             </div>
             <div style="display: flex; justify-content: flex-end; margin-top: 0.75rem;">
-              <button type="button" class="btn btn-primary" id="btn-upload-teachers" onclick="handleBulkUpload('teachers')" disabled>
+              <button type="button" class="btn btn-primary" id="btn-upload-teachers"
+                onclick="handleBulkUpload('teachers')" disabled>
                 <span>⚡</span> Upload &amp; Import Teachers
               </button>
             </div>
@@ -1958,7 +2180,8 @@
               <span>📚</span> Courses Bulk Management (All Terms: 1-1 to 4-2)
             </div>
             <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 0.75rem;">
-              Import courses across all 8 terms simultaneously. Includes automatic teacher assignment by short code, room kind matching, credit specifications, and category tags.
+              Import courses across all 8 terms simultaneously. Includes automatic teacher assignment by short code,
+              room kind matching, credit specifications, and category tags.
             </p>
             <div class="bulk-actions-row">
               <a href="/api/templates/courses?format=xlsx" download class="btn btn-outline btn-sm">
@@ -1979,7 +2202,8 @@
           <!-- Dropzone -->
           <div class="bulk-upload-section">
             <div class="bulk-dropzone" id="dropzone-courses" onclick="triggerFileInput('courses')">
-              <input type="file" id="bulk-file-courses" accept=".xlsx,.xls,.csv" style="display:none;" onchange="handleBulkFileChosen('courses', this)" />
+              <input type="file" id="bulk-file-courses" accept=".xlsx,.xls,.csv" style="display:none;"
+                onchange="handleBulkFileChosen('courses', this)" />
               <div class="dropzone-icon">📚</div>
               <div class="dropzone-text">
                 <b>Click to browse</b> or drag &amp; drop Courses file (<code>.xlsx</code> or <code>.csv</code>)
@@ -1988,7 +2212,8 @@
               <div id="dropzone-file-name-courses" class="dropzone-filename" style="display:none;"></div>
             </div>
             <div style="display: flex; justify-content: flex-end; margin-top: 0.75rem;">
-              <button type="button" class="btn btn-primary" id="btn-upload-courses" onclick="handleBulkUpload('courses')" disabled>
+              <button type="button" class="btn btn-primary" id="btn-upload-courses"
+                onclick="handleBulkUpload('courses')" disabled>
                 <span>⚡</span> Upload &amp; Import Courses
               </button>
             </div>
@@ -2044,7 +2269,9 @@
                   <tr>
                     <td><code>room_kind</code></td>
                     <td><span class="badge badge-success">Required</span></td>
-                    <td><code>theory, cse_lab, hardware_lab_107, hardware_lab_108, seminar_501, chem_lab, phy_lab, hum_lab, ece_lab, eee_lab, mecha_lab, no_room</code></td>
+                    <td>
+                      <code>theory, cse_lab, hardware_lab_107, hardware_lab_108, seminar_501, chem_lab, phy_lab, hum_lab, ece_lab, eee_lab, mecha_lab, no_room</code>
+                    </td>
                     <td>Matching facility room kind for scheduling</td>
                   </tr>
                   <tr>
@@ -2063,13 +2290,13 @@
                     <td><code>teacher1_short</code></td>
                     <td>Optional</td>
                     <td>Teacher Short Code</td>
-                    <td>e.g. <code>IH</code>, <code>AM</code> (Primary instructor)</td>
+                    <td>e.g. <code>IH</code>, <code>AM</code> (Teacher 1)</td>
                   </tr>
                   <tr>
                     <td><code>teacher2_short</code></td>
                     <td>Optional</td>
                     <td>Teacher Short Code</td>
-                    <td>e.g. <code>BS</code>, <code>RA</code> (Secondary co-instructor)</td>
+                    <td>e.g. <code>BS</code>, <code>RA</code> (Teacher 2)</td>
                   </tr>
                 </tbody>
               </table>
@@ -2138,7 +2365,8 @@
               <span>🏫</span> Classrooms &amp; Laboratories Bulk Management
             </div>
             <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 0.75rem;">
-              Import theory lecture halls, departmental software and hardware labs, and non-departmental service facilities from CSV or Excel files. Rooms are matched and updated by their unique <b>Room Code</b>.
+              Import theory lecture halls, departmental software and hardware labs, and non-departmental service
+              facilities from CSV or Excel files. Rooms are matched and updated by their unique <b>Room Code</b>.
             </p>
             <div class="bulk-actions-row">
               <a href="/api/templates/rooms?format=xlsx" download class="btn btn-outline btn-sm">
@@ -2159,7 +2387,8 @@
           <!-- Dropzone -->
           <div class="bulk-upload-section">
             <div class="bulk-dropzone" id="dropzone-rooms" onclick="triggerFileInput('rooms')">
-              <input type="file" id="bulk-file-rooms" accept=".xlsx,.xls,.csv" style="display:none;" onchange="handleBulkFileChosen('rooms', this)" />
+              <input type="file" id="bulk-file-rooms" accept=".xlsx,.xls,.csv" style="display:none;"
+                onchange="handleBulkFileChosen('rooms', this)" />
               <div class="dropzone-icon">🏫</div>
               <div class="dropzone-text">
                 <b>Click to browse</b> or drag &amp; drop Rooms file (<code>.xlsx</code> or <code>.csv</code>)
@@ -2168,7 +2397,8 @@
               <div id="dropzone-file-name-rooms" class="dropzone-filename" style="display:none;"></div>
             </div>
             <div style="display: flex; justify-content: flex-end; margin-top: 0.75rem;">
-              <button type="button" class="btn btn-primary" id="btn-upload-rooms" onclick="handleBulkUpload('rooms')" disabled>
+              <button type="button" class="btn btn-primary" id="btn-upload-rooms" onclick="handleBulkUpload('rooms')"
+                disabled>
                 <span>⚡</span> Upload &amp; Import Rooms
               </button>
             </div>
@@ -2212,7 +2442,9 @@
                   <tr>
                     <td><code>kind</code></td>
                     <td><span class="badge badge-success">Required</span></td>
-                    <td><code>theory, cse_lab, hardware_lab_107, hardware_lab_108, seminar_501, chem_lab, phy_lab, hum_lab, ece_lab, eee_lab, mecha_lab</code></td>
+                    <td>
+                      <code>theory, cse_lab, hardware_lab_107, hardware_lab_108, seminar_501, chem_lab, phy_lab, hum_lab, ece_lab, eee_lab, mecha_lab</code>
+                    </td>
                     <td>Must match course <code>room_kind</code> for scheduler allocation</td>
                   </tr>
                   <tr>
@@ -2274,9 +2506,11 @@
 
       </div>
 
-      <div class="modal-footer" style="background: #F8FAFC; border-top: 1px solid var(--card-border); padding: 0.85rem 1.5rem; display: flex; justify-content: space-between; align-items: center;">
+      <div class="modal-footer"
+        style="background: #F8FAFC; border-top: 1px solid var(--card-border); padding: 0.85rem 1.5rem; display: flex; justify-content: space-between; align-items: center;">
         <div style="font-size: 0.8rem; color: var(--text-dim);">
-          💡 <b>Tip:</b> Changes to teachers, courses, or rooms take effect immediately across all timetables and constraint checks.
+          💡 <b>Tip:</b> Changes to teachers, courses, or rooms take effect immediately across all timetables and
+          constraint checks.
         </div>
         <button type="button" class="btn btn-primary" onclick="closeBulkImportModal()">Close Hub</button>
       </div>
@@ -2288,6 +2522,7 @@
     <span id="toast-message">Notification</span>
   </div>
 
-  <script src="/static/app.js?v=3.9.2"></script>
+  <script src="/static/app.js?v=4.1.2"></script>
 </body>
+
 </html>
